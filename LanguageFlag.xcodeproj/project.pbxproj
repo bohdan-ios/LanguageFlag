@@ -40,6 +40,10 @@
 		B4AA00002F000000AA000000 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				Configuration/Production.xcconfig,
+				Configuration/QAT.xcconfig,
+				Models/WHATS_NEXT.md,
+				Stories/ANIMATION_PREVIEW_IMPLEMENTATION.md,
 				"Supporting files/Info.plist",
 			);
 			target = 40E0C9A5244B7EF50012F409 /* LanguageFlag */;
@@ -291,7 +295,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 1;
 			shellPath = /bin/sh;
-			shellScript = "\"${BUILT_PRODUCTS_DIR}/LaunchAtLogin_LaunchAtLogin.bundle/Contents/Resources/copy-helper-swiftpm.sh\"\n";
+			shellScript = "set -e\n# LaunchAtLogin passes the display name to codesign. Local signing needs the literal dash.\nif [ \"$EXPANDED_CODE_SIGN_IDENTITY\" = \"-\" ]; then\n    export EXPANDED_CODE_SIGN_IDENTITY_NAME=\"-\"\nfi\n\"${BUILT_PRODUCTS_DIR}/LaunchAtLogin_LaunchAtLogin.bundle/Contents/Resources/copy-helper-swiftpm.sh\"\nif [ \"$CODE_SIGNING_ALLOWED\" != \"NO\" ]; then\n    /usr/bin/codesign --verify --strict \"${BUILT_PRODUCTS_DIR}/${CONTENTS_FOLDER_PATH}/Library/LoginItems/LaunchAtLoginHelper.app\"\nfi\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
