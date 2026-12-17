@@ -191,30 +191,27 @@ private extension AboutPreferencesPane {
 private extension AboutPreferencesPane {
 
     var linksSection: some View {
-        HStack(spacing: 20) {
-            Button {
-                if let url = URL(string: "https://bohdan-ios.github.io/languageflag-website/") {
-                    NSWorkspace.shared.open(url)
+        VStack(spacing: 12) {
+            HStack(spacing: 20) {
+                if let privacy = URL(string: "https://bohdanios.com/languageflag/privacy/") {
+                    Link("Privacy Policy", destination: privacy)
                 }
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "link.circle")
-                    Text("Website")
+                if let support = URL(string: "https://bohdanios.com/languageflag/support/") {
+                    Link("Support", destination: support)
                 }
             }
-            .buttonStyle(.link)
-
-            Button {
-                if let url = URL(string: "https://github.com/bohdan-ios/LanguageFlag") {
-                    NSWorkspace.shared.open(url)
+            HStack(spacing: 20) {
+                if let website = URL(string: "https://languageflag.bohdanios.com/") {
+                    Link(destination: website) {
+                        Label("Website", systemImage: "link.circle")
+                    }
                 }
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.left.forwardslash.chevron.right")
-                    Text("Source")
+                if let source = URL(string: "https://github.com/bohdan-ios/LanguageFlag") {
+                    Link(destination: source) {
+                        Label("Source", systemImage: "chevron.left.forwardslash.chevron.right")
+                    }
                 }
             }
-            .buttonStyle(.link)
         }
         .font(.caption)
     }
