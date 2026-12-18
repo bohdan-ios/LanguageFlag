@@ -35,14 +35,13 @@ struct AnimationTimingTests {
     }
 
     @MainActor
-    @Test("A second flag keeps the original swing, then rocks without fading after it settles")
-    func swingWhileVisible() throws {
+    @Test("Swing uses the full 3D entrance and fade")
+    func swingEntrance() throws {
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 250, height: 155))
         let target = Target(view)
         let effect = SwingAnimation()
         effect.animateIn(window: target, duration: 0.9, completion: nil)
         let layer = try #require(view.layer)
-        effect.acknowledgeChange(window: target, duration: 0.9)
         let original = try #require(layer.animation(forKey: SwingAnimation.key) as? CAAnimationGroup)
         #expect(original.duration == 0.9)
         #expect(original.animations?.count == 2)
@@ -51,11 +50,6 @@ struct AnimationTimingTests {
         #expect(frames.count == SwingAnimation.entranceAngles.count)
         #expect(frames[40].caTransform3DValue.m34 != 0)
 
-        layer.removeAllAnimations()
-        effect.acknowledgeChange(window: target, duration: 0.9)
-        let rock = try #require(layer.animation(forKey: SwingAnimation.key) as? CAAnimationGroup)
-        #expect(rock.animations?.count == 1)
-        #expect(rock.duration < original.duration)
         #expect(layer.opacity == 1)
         #expect(target.presentations == 1)
     }
@@ -77,24 +71,26 @@ struct AnimationTimingTests {
         #expect(layer.opacity == 1)
     }
 
-    @Test("A short visibility setting cannot cut off the Swing entrance")
-    func shortDisplayTime() {
-        let preferences = UserPreferences(defaults: MockUserDefaults())
-        preferences.displayDuration = 0.5
-        preferences.animationDuration = 1
-        preferences.animationStyle = .swing
-        #expect(preferences.indicatorHideDelay > preferences.animationDuration)
-        preferences.animationStyle = .fade
-        #expect(preferences.indicatorHideDelay == preferences.displayDuration)
+    @Test("Each effect respects restart only after settling", arguments: AnimationStyle.allCases)
+    func replayPolicy(style: AnimationStyle) {
+        let entrance = IndicatorEntrance(style: style, duration: 0.75, at: 10)
+        for now in [10.0, 10.1, 10.74] {
+            #expect(!entrance.shouldRestart(at: now, enabled: false))
+            #expect(!entrance.shouldRestart(at: now, enabled: true))
+        }
+        for now in [10.75, 11.5] {
+            #expect(!entrance.shouldRestart(at: now, enabled: false))
+            #expect(entrance.shouldRestart(at: now, enabled: true))
+        }
     }
 
-    @Test("Rapid layout and lock changes share one entrance until the animation finishes")
-    func overlappingEntrance() {
-        var entrance = IndicatorEntrance()
-        let starts = [0.0, 0.1, 0.4, 0.69, 0.71, 0.83, 1.5].filter {
-            entrance.shouldAnimate(at: $0, duration: 0.7)
-        }
-        #expect(starts == [0, 0.71, 1.5])
+    @Test("Short dwell lets the entrance finish and renews only the configured time on changes")
+    func shortDisplayTime() {
+        let entrance = IndicatorEntrance(style: .swing, duration: 1, at: 10)
+        #expect(entrance.hideDelay(at: 10, displayDuration: 0.5) > 1)
+        #expect(entrance.hideDelay(at: 10.25, displayDuration: 0.5) == 0.85)
+        #expect(entrance.hideDelay(at: 11, displayDuration: 0.5) == 0.5)
+        #expect(entrance.hideDelay(at: 10, displayDuration: 3) == 3)
     }
 
     // MARK: - Standard Named Functions

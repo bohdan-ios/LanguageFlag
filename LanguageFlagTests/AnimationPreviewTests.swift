@@ -1,5 +1,5 @@
 import Testing
-import Foundation
+import AppKit
 import Combine
 @testable import LanguageFlag
 
@@ -226,6 +226,35 @@ struct AnimationPreviewTests {
     @Suite("Preview Integration Scenarios")
     struct PreviewIntegrationTests {
         
+        @MainActor
+        @Test("Static preview respects automatic restart and manual Replay", arguments: AnimationStyle.allCases)
+        func previewRestart(style: AnimationStyle) throws {
+            func sample(_ id: String, restart: Bool, replay: Int = 0) -> IndicatorPreview {
+                let layout = CustomImagesViewModel.LayoutEntry(id: id, name: id, image: nil, hasCustom: false)
+                return IndicatorPreview(layout: layout, scale: 0.4, size: .medium, position: .bottomCenter,
+                                        direction: .up, distance: 80, style: style, duration: 0.3,
+                                        timeOnScreen: 1, restartOnLayoutChange: restart,
+                                        replay: replay, reduceMotion: false)
+            }
+
+            let host = IndicatorPreview.PreviewHost(frame: CGRect(x: 0, y: 0, width: 140, height: 90))
+            defer { host.cancel() }
+            host.update(sample("Ukrainian", restart: false))
+            let original = try #require(host.subviews.first)
+            host.update(sample("U.S.", restart: false))
+            #expect(host.subviews.first === original)
+            host.update(sample("U.S.", restart: true))
+            #expect(host.subviews.first === original)
+
+            host.update(sample("Ukrainian", restart: true))
+            let playing = try #require(host.subviews.first)
+            #expect(playing !== original)
+            host.update(sample("U.S.", restart: true))
+            #expect(host.subviews.first === playing)
+            host.update(sample("U.S.", restart: false, replay: 1))
+            #expect(host.subviews.first !== playing)
+        }
+
         @Test("Rapid style changes are handled gracefully")
         func testRapidStyleChanges() async throws {
             let mockDefaults = MockUserDefaults()

@@ -12,6 +12,7 @@ struct IndicatorPreview: NSViewRepresentable {
     let style: AnimationStyle
     let duration: Double
     let timeOnScreen: Double
+    let restartOnLayoutChange: Bool
     let replay: Int
     let reduceMotion: Bool
 
@@ -34,8 +35,11 @@ struct IndicatorPreview: NSViewRepresentable {
         private var current: IndicatorPreview?
         private weak var tile: NSHostingView<PreviewTile>?
         private var playback: Task<Void, Never>?
+        private var entrance: IndicatorEntrance?
+        private var hideAt: TimeInterval = 0
 
         func cancel() {
+            entrance = nil
             playback?.cancel()
             playback = nil
         }
@@ -55,30 +59,50 @@ struct IndicatorPreview: NSViewRepresentable {
             guard requested || effectChanged || needsRebuild || layoutChanged
                 || next.layout.image !== previous.layout.image else { return }
 
-            // Keep the animated layer when the preview picker changes flags.
-            if next.style == .swing, playback != nil, !requested, !effectChanged, !needsRebuild, let tile {
+            // The static preview is already visible. Its Replay button is
+            // independent of the preference for automatic layout changes.
+            let now = ProcessInfo.processInfo.systemUptime
+            let restart = entrance?.shouldRestart(at: now, enabled: next.restartOnLayoutChange)
+                ?? (playback == nil && next.restartOnLayoutChange)
+            let play = requested || (!next.reduceMotion && (effectChanged || (layoutChanged && restart)))
+            if !play, !needsRebuild, !effectChanged, let tile {
                 tile.rootView = PreviewTile(preview: next)
+                if layoutChanged, let entrance {
+                    hideAt = now + entrance.hideDelay(at: now, displayDuration: next.timeOnScreen)
+                }
                 return
             }
 
             cancel()
             let target = install(next)
-            guard requested || ((effectChanged || layoutChanged) && !next.reduceMotion) else { return }
+            guard play else { return }
 
             playback = Task { @MainActor [weak self] in
                 do {
                     // Coalesce continuous slider changes.
                     try await Task.sleep(nanoseconds: requested ? 1_000_000 : 140_000_000)
+                    try Task.checkCancellation()
                     let effect = WindowAnimationFactory.animation(for: next.style)
                     if let slide = effect as? SlideAnimation {
                         slide.forcedDirection = next.direction
                         slide.forcedMaxDistance = next.distance
                     }
+                    let start = ProcessInfo.processInfo.systemUptime
+                    let entrance = IndicatorEntrance(style: next.style, duration: next.duration, at: start)
+                    self?.entrance = entrance
+                    self?.hideAt = start + entrance.hideDelay(at: start, displayDuration: next.timeOnScreen)
                     effect.animateIn(window: target, duration: next.duration, completion: nil)
-                    try await Task.sleep(nanoseconds: UInt64(max(0, next.timeOnScreen) * 1e9))
+                    // A flag update can extend the deadline without replacing the layer.
+                    while let deadline = self?.hideAt {
+                        let remaining = deadline - ProcessInfo.processInfo.systemUptime
+                        guard remaining > 0 else { break }
+                        try await Task.sleep(nanoseconds: UInt64(remaining * 1e9))
+                    }
+                    try Task.checkCancellation()
+                    self?.entrance = nil
                     effect.animateOut(window: target, duration: next.duration, completion: nil)
                     try await Task.sleep(nanoseconds: UInt64((max(0, next.duration) + 0.25) * 1e9))
-                    guard let self, let current = self.current else { return }
+                    guard !Task.isCancelled, let self, let current = self.current else { return }
                     self.install(current)
                     self.playback = nil
                 } catch { return }

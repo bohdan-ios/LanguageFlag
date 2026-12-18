@@ -15,7 +15,7 @@ final class LanguageWindowController: NSWindowController {
     var screenRect: NSRect?
 
     private var hideTask: Task<Void, Never>?
-    private var entrance = IndicatorEntrance()
+    private var entrance: IndicatorEntrance?
 
     private let preferences = UserPreferences.shared
 
@@ -54,22 +54,32 @@ private extension LanguageWindowController {
 
     @objc
     func keyboardLayoutChanged(notification: NSNotification) {
-        presentIndicator()
+        guard notification.object is KeyboardLayoutNotification else { return }
+        presentIndicator(restart: preferences.resetAnimationOnChange)
     }
 
     @objc
     func capsLockChanged(notification: NSNotification) {
         guard preferences.showCapsLockIndicator, notification.object is Bool else { return }
-
-        presentIndicator()
+        presentIndicator(restart: false)
     }
 
-    func presentIndicator() {
+    func presentIndicator(restart: Bool) {
+        guard let window, let screenRect else { return }
         hideTask?.cancel()
-        if entrance.shouldAnimate(at: ProcessInfo.processInfo.systemUptime, duration: preferences.animationDuration) {
-            runShowWindowAnimation()
+        let now = ProcessInfo.processInfo.systemUptime
+        // LanguageViewController updates the flag and label on every change.
+        // Only an actual entrance should advance the animation deadline.
+        if let entrance, !entrance.shouldRestart(at: now, enabled: restart) {
+            scheduleHide(for: entrance, at: now)
+            return
         }
-        scheduleHide()
+        let effect = IndicatorEntrance(style: preferences.animationStyle,
+                                       duration: preferences.animationDuration, at: now)
+        entrance = effect
+        animationCoordinator.animateIn(window: window, style: effect.style,
+                                       duration: effect.duration, screenRect: screenRect)
+        scheduleHide(for: effect, at: now)
     }
 }
 
@@ -149,80 +159,45 @@ private extension LanguageWindowController {
         }
     }
 
-    func scheduleHide() {
-        let nanoseconds = UInt64(preferences.indicatorHideDelay * 1_000_000_000)
-        let animationNanoseconds = UInt64((preferences.animationDuration + 0.1) * 1_000_000_000)
-
+    func scheduleHide(for effect: IndicatorEntrance, at now: TimeInterval) {
+        let delay = effect.hideDelay(at: now, displayDuration: preferences.displayDuration)
         hideTask = Task { [weak self] in
-            guard let self else { return }
-
             do {
-                try await Task.sleep(nanoseconds: nanoseconds)
-            } catch {
-                return
-            }
+                try await Task.sleep(nanoseconds: UInt64(delay * 1e9))
+                guard !Task.isCancelled, let self, let window = self.window,
+                      let screenRect = self.screenRect else { return }
+                self.entrance = nil
+                self.animationCoordinator.animateOut(window: window, style: effect.style,
+                                                     duration: effect.duration, screenRect: screenRect)
 
-            entrance = IndicatorEntrance()
-            runHideWindowAnimation()
-
-            // After the animation finishes, remove the window from screen so it
-            // disappears from the accessibility tree (needed for UI tests and to
-            // prevent hover effects on invisible borderless windows).
-            do {
-                try await Task.sleep(nanoseconds: animationNanoseconds)
-            } catch {
-                return
-            }
-
-            if let window, window.isVisible { window.orderOut(nil) }
+                // Some effects only lower opacity. Remove the transparent window
+                // unless a subsequent event has already cancelled this task.
+                try await Task.sleep(nanoseconds: UInt64((effect.duration + 0.1) * 1e9))
+                if !Task.isCancelled, window.isVisible { window.orderOut(nil) }
+            } catch { return }
         }
     }
 }
 
-/// Update the contents immediately during an entrance. Replaying it from
-/// frame zero for every rapid switch makes the flag look stuck or flicker.
+/// Keep the entrance and exit paired even if preferences change while visible.
 struct IndicatorEntrance {
-    private var endsAt: TimeInterval = 0
+    let style: AnimationStyle
+    let duration: TimeInterval
+    private let endsAt: TimeInterval
 
-    mutating func shouldAnimate(at now: TimeInterval, duration: TimeInterval) -> Bool {
-        guard now >= endsAt else { return false }
+    init(style: AnimationStyle, duration: TimeInterval, at now: TimeInterval) {
+        self.style = style
+        self.duration = duration
         endsAt = now + duration
-        return true
-    }
-}
-
-// MARK: - Animation Dispatch
-private extension LanguageWindowController {
-
-    func runShowWindowAnimation() {
-        guard
-            let window = window,
-            let screenRect = screenRect
-        else {
-            return
-        }
-
-        animationCoordinator.animateIn(
-            window: window,
-            style: preferences.animationStyle,
-            duration: preferences.animationDuration,
-            screenRect: screenRect
-        )
     }
 
-    func runHideWindowAnimation() {
-        guard
-            let window = window,
-            let screenRect = screenRect
-        else {
-            return
-        }
+    func shouldRestart(at now: TimeInterval, enabled: Bool) -> Bool {
+        enabled && now >= endsAt
+    }
 
-        animationCoordinator.animateOut(
-            window: window,
-            style: preferences.animationStyle,
-            duration: preferences.animationDuration,
-            screenRect: screenRect
-        )
+    func hideDelay(at now: TimeInterval, displayDuration: TimeInterval) -> TimeInterval {
+        // A long entrance must finish, but changing just the flag should only
+        // renew the configured time on screen.
+        max(displayDuration, endsAt - now + 0.1)
     }
 }

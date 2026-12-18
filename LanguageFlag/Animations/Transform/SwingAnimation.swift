@@ -49,17 +49,6 @@ final class SwingAnimation: BaseWindowAnimation, WindowAnimation {
         animate(window, swing: swing, from: 0, to: 1, completion: completion)
     }
 
-    /// Honor replay after settling without folding the visible flag away.
-    func acknowledgeChange(window: AnimationTarget, duration: TimeInterval) {
-        guard let layer = window.contentView?.layer, layer.animation(forKey: Self.key) == nil else { return }
-        let rock = CAKeyframeAnimation(keyPath: "transform")
-        rock.values = [0.0, -0.28, 0.13, 0.0].map { NSValue(caTransform3D: Self.rotation($0)) }
-        rock.keyTimes = [0, 0.32, 0.7, 1]
-        rock.timingFunctions = Array(repeating: AnimationTiming.easeInOut, count: 3)
-        rock.duration = min(duration, 0.4)
-        animate(window, swing: rock, from: 1, to: 1, completion: nil)
-    }
-
     func animateOut(window: AnimationTarget, duration: TimeInterval, completion: (() -> Void)?) {
         let swing = createAnimation(keyPath: "transform", from: NSValue(caTransform3D: CATransform3DIdentity),
                                     to: NSValue(caTransform3D: Self.rotation(-.pi / 2)),

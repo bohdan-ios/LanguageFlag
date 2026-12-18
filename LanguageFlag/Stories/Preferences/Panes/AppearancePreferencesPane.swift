@@ -20,10 +20,11 @@ struct AppearancePreferencesPane: View {
             valueSlider("Animation duration", id: "animation_duration",
                         value: $preferences.animationDuration, range: 0.1...1, step: 0.1)
             Divider()
-            let isSwing = preferences.animationStyle == .swing
-            let replayTitle = isSwing ? "Swing again after settling" : "Restart on layout change"
-            PreferenceRow(title: replayTitle,
-                          detail: isSwing ? "A new layout gives the visible flag a gentle swing." : "Replay even while the indicator is visible.") {
+            let replayTitle = "Restart on layout change"
+            let replayDetail = preferences.resetAnimationOnChange
+                ? "Replay only if the current animation has finished."
+                : "While visible, only the flag and name change."
+            PreferenceRow(title: replayTitle, detail: replayDetail) {
                 Toggle(replayTitle, isOn: $preferences.resetAnimationOnChange)
                     .accessibilityIdentifier("reset_animation_toggle")
             }

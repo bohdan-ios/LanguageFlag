@@ -149,11 +149,6 @@ final class UserPreferences: ObservableObject {
         didSet { defaults.set(displayDuration, forKey: Keys.displayDuration) }
     }
 
-    // Even the shortest visibility setting must let a long swing settle.
-    var indicatorHideDelay: TimeInterval {
-        animationStyle == .swing ? max(displayDuration, animationDuration + 0.1) : displayDuration
-    }
-
     @Published var displayPosition: DisplayPosition {
         didSet {
             if let encoded = try? JSONEncoder().encode(displayPosition) {

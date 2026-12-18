@@ -6,7 +6,6 @@ final class AnimationCoordinator {
     // MARK: - Variables
     private let positionCalculator = WindowPositionCalculator()
     private let preferences = UserPreferences.shared
-    private var visibleStyle: AnimationStyle?
 
     /// Generation counter that increments on each animateIn, used to invalidate
     /// stale animateOut completion blocks that would otherwise hide the window
@@ -37,21 +36,8 @@ final class AnimationCoordinator {
         window: NSWindow,
         style: AnimationStyle,
         duration: TimeInterval,
-        screenRect: CGRect,
-        force: Bool = false
+        screenRect: CGRect
     ) {
-        // If the window is already showing and reset is disabled,
-        // let the current animation continue unless forced (e.g., style preview).
-        // The flag image/title will still update (handled by LanguageViewController).
-        if visibleStyle != nil, !force {
-            guard preferences.resetAnimationOnChange else { return }
-            if visibleStyle == .swing, style == .swing {
-                SwingAnimation().acknowledgeChange(window: window, duration: duration)
-                return
-            }
-        }
-        visibleStyle = style
-
         // Increment generation so any in-flight animateOut completions become no-ops
         generation += 1
 
@@ -90,8 +76,6 @@ final class AnimationCoordinator {
         screenRect: CGRect,
         completion: (() -> Void)? = nil
     ) {
-        visibleStyle = nil
-
         // Capture the current generation so the completion block can verify
         // that no new animateIn has started since this animateOut was dispatched.
         let capturedGeneration = generation
