@@ -5,6 +5,15 @@ import QuartzCore
 @Suite("AnimationTiming Tests")
 struct AnimationTimingTests {
 
+    @Test("Rapid layout and lock changes share one entrance until the animation finishes")
+    func overlappingEntrance() {
+        var entrance = IndicatorEntrance()
+        let starts = [0.0, 0.1, 0.4, 0.69, 0.71, 0.83, 1.5].filter {
+            entrance.shouldAnimate(at: $0, duration: 0.7)
+        }
+        #expect(starts == [0, 0.71, 1.5])
+    }
+
     // MARK: - Standard Named Functions
 
     @Test("easeIn timing function is a valid CAMediaTimingFunction")

@@ -15,6 +15,7 @@ final class LanguageWindowController: NSWindowController {
     var screenRect: NSRect?
 
     private var hideTask: Task<Void, Never>?
+    private var entrance = IndicatorEntrance()
 
     private let preferences = UserPreferences.shared
 
@@ -53,17 +54,21 @@ private extension LanguageWindowController {
 
     @objc
     func keyboardLayoutChanged(notification: NSNotification) {
-        hideTask?.cancel()
-        runShowWindowAnimation()
-        scheduleHide()
+        presentIndicator()
     }
 
     @objc
     func capsLockChanged(notification: NSNotification) {
         guard preferences.showCapsLockIndicator, notification.object is Bool else { return }
 
+        presentIndicator()
+    }
+
+    func presentIndicator() {
         hideTask?.cancel()
-        runShowWindowAnimation()
+        if entrance.shouldAnimate(at: ProcessInfo.processInfo.systemUptime, duration: preferences.animationDuration) {
+            runShowWindowAnimation()
+        }
         scheduleHide()
     }
 }
@@ -157,6 +162,7 @@ private extension LanguageWindowController {
                 return
             }
 
+            entrance = IndicatorEntrance()
             runHideWindowAnimation()
 
             // After the animation finishes, remove the window from screen so it
@@ -170,6 +176,18 @@ private extension LanguageWindowController {
 
             window?.orderOut(nil)
         }
+    }
+}
+
+/// Update the contents immediately during an entrance. Replaying it from
+/// frame zero for every rapid switch makes the flag look stuck or flicker.
+struct IndicatorEntrance {
+    private var endsAt: TimeInterval = 0
+
+    mutating func shouldAnimate(at now: TimeInterval, duration: TimeInterval) -> Bool {
+        guard now >= endsAt else { return false }
+        endsAt = now + duration
+        return true
     }
 }
 
