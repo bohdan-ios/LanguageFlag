@@ -133,9 +133,9 @@ final class UserPreferences: ObservableObject {
         static let animationDuration = "animationDuration"
         static let showShortcuts = "showShortcuts"
         static let showInMenuBar = "showInMenuBar"
-        static let resetAnimationOnChange = "resetAnimationOnChange"
-        // Older versions persisted true even when the switch was never touched.
-        // Only an explicit choice made under the opt-in policy should enable it.
+        // Previous builds automatically saved true for both switches, even
+        // when untouched. Keep explicit opt-ins separate from those defaults.
+        static let restartOnLayoutChange = "restartOnLayoutChange"
         static let capsLockIndicatorOptIn = "capsLockIndicatorOptIn"
         static let bypassClick = "bypassClick"
         static let showDockIndicator = "showDockIndicator"
@@ -195,7 +195,7 @@ final class UserPreferences: ObservableObject {
     }
 
     @Published var resetAnimationOnChange: Bool {
-        didSet { defaults.set(resetAnimationOnChange, forKey: Keys.resetAnimationOnChange) }
+        didSet { defaults.set(resetAnimationOnChange, forKey: Keys.restartOnLayoutChange) }
     }
 
     @Published var showCapsLockIndicator: Bool {
@@ -238,7 +238,7 @@ final class UserPreferences: ObservableObject {
         self.animationDuration = 0.3
         self.showShortcuts = false
         self.showInMenuBar = false
-        self.resetAnimationOnChange = true
+        self.resetAnimationOnChange = defaults.bool(forKey: Keys.restartOnLayoutChange)
         self.showCapsLockIndicator = false
         self.bypassClick = true
         self.showDockIndicator = false
@@ -259,7 +259,6 @@ final class UserPreferences: ObservableObject {
         self.animationDuration = defaults.object(forKey: Keys.animationDuration) as? Double ?? 0.3
         self.showShortcuts = defaults.object(forKey: Keys.showShortcuts) as? Bool ?? false
         self.showInMenuBar = defaults.object(forKey: Keys.showInMenuBar) as? Bool ?? false
-        self.resetAnimationOnChange = defaults.object(forKey: Keys.resetAnimationOnChange) as? Bool ?? true
         self.showCapsLockIndicator = defaults.bool(forKey: Keys.capsLockIndicatorOptIn)
         self.bypassClick = defaults.object(forKey: Keys.bypassClick) as? Bool ?? true
         self.showDockIndicator = defaults.object(forKey: Keys.showDockIndicator) as? Bool ?? false
@@ -313,7 +312,7 @@ final class UserPreferences: ObservableObject {
         animationDuration = 0.3
         showShortcuts = false
         showInMenuBar = false
-        resetAnimationOnChange = true
+        resetAnimationOnChange = false
         showCapsLockIndicator = false
         bypassClick = true
         showDockIndicator = false

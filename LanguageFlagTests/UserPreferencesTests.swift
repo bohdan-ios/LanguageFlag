@@ -23,7 +23,7 @@ struct UserPreferencesTests {
             #expect(prefs.showShortcuts == false, "showShortcuts should default to false")
             #expect(!prefs.showCapsLockIndicator)
             #expect(prefs.showInMenuBar == false, "showInMenuBar should default to false")
-            #expect(prefs.resetAnimationOnChange == true, "resetAnimationOnChange should default to true")
+            #expect(!prefs.resetAnimationOnChange)
             #expect(prefs.displayPosition == .bottomCenter, "Default position should be bottom center")
             #expect(prefs.windowSize == .medium, "Default window size should be medium")
             #expect(prefs.animationStyle == .fade, "Default animation style should be fade")
@@ -51,6 +51,23 @@ struct UserPreferencesTests {
             relaunched.resetToDefaults()
             #expect(!relaunched.showCapsLockIndicator)
             #expect(!UserPreferences(defaults: defaults).showCapsLockIndicator)
+        }
+
+        @Test("Old automatic restart defaults are ignored, new choices persist", arguments: [true, false])
+        func restartUpgrade(legacyValue: Bool) {
+            let defaults = MockUserDefaults()
+            defaults.set(legacyValue, forKey: "resetAnimationOnChange")
+            let prefs = UserPreferences(defaults: defaults)
+            #expect(!prefs.resetAnimationOnChange)
+
+            prefs.resetAnimationOnChange = true
+            let relaunched = UserPreferences(defaults: defaults)
+            #expect(relaunched.resetAnimationOnChange)
+            relaunched.resetAnimationOnChange = false
+            #expect(!UserPreferences(defaults: defaults).resetAnimationOnChange)
+            relaunched.resetAnimationOnChange = true
+            relaunched.resetToDefaults()
+            #expect(!UserPreferences(defaults: defaults).resetAnimationOnChange)
         }
 
         @Test("Display duration persists")
@@ -94,12 +111,12 @@ struct UserPreferencesTests {
             
             prefs.showShortcuts = true
             prefs.showInMenuBar = true
-            prefs.resetAnimationOnChange = false
+            prefs.resetAnimationOnChange = true
             
             let newPrefs = UserPreferences(defaults: mockDefaults)
             #expect(newPrefs.showShortcuts == true)
             #expect(newPrefs.showInMenuBar == true)
-            #expect(newPrefs.resetAnimationOnChange == false)
+            #expect(newPrefs.resetAnimationOnChange)
         }
         
         @Test("Display position persists")
@@ -152,7 +169,7 @@ struct UserPreferencesTests {
             prefs.animationDuration = 1.0
             prefs.showShortcuts = true
             prefs.showInMenuBar = true
-            prefs.resetAnimationOnChange = false
+            prefs.resetAnimationOnChange = true
             prefs.displayPosition = .topLeft
             prefs.windowSize = .extraLarge
             prefs.animationStyle = .hologram
@@ -166,7 +183,7 @@ struct UserPreferencesTests {
             #expect(prefs.animationDuration == 0.3)
             #expect(prefs.showShortcuts == false)
             #expect(prefs.showInMenuBar == false)
-            #expect(prefs.resetAnimationOnChange == true)
+            #expect(!prefs.resetAnimationOnChange)
             #expect(prefs.displayPosition == .bottomCenter)
             #expect(prefs.windowSize == .medium)
             #expect(prefs.animationStyle == .fade)
