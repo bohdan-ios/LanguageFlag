@@ -5,6 +5,21 @@ import QuartzCore
 @Suite("AnimationTiming Tests")
 struct AnimationTimingTests {
 
+    @Test("Swing settles continuously with smaller rebounds and no jump at rest")
+    func swingMotion() throws {
+        let angles = SwingAnimation.entranceAngles
+        let first = try #require(angles.first)
+        let last = try #require(angles.last)
+        #expect(abs(first + .pi / 2) < 1e-6)
+        #expect(abs(last) < 1e-6)
+        #expect(abs(angles[angles.count - 2]) < 0.001)
+        #expect(angles[40] > 0 && angles[80] < 0)
+        #expect(abs(angles[40]) > abs(angles[80]))
+        let steps = zip(angles.dropFirst(), angles).map { $0 - $1 }
+        let jumps = zip(steps.dropFirst(), steps).map { abs($0 - $1) }
+        #expect(jumps.allSatisfy { $0 < 0.012 })
+    }
+
     @Test("Rapid layout and lock changes share one entrance until the animation finishes")
     func overlappingEntrance() {
         var entrance = IndicatorEntrance()

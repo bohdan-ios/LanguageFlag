@@ -31,6 +31,7 @@ class BaseWindowAnimation {
             layer.filters = nil
             layer.mask = nil
             layer.removeAllAnimations()
+            layer.shouldRasterize = false
             
             // Remove VHS overlays if any
             layer.sublayers?.filter { $0.name == "vhsScanline" || $0.name == "vhsNoise" }

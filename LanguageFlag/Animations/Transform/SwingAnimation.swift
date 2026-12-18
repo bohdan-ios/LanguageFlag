@@ -3,31 +3,31 @@ import Cocoa
 /// Swing around the top edge. Both properties run on the same Core Animation
 /// timeline, so interrupting a swing also cancels its fade.
 final class SwingAnimation: BaseWindowAnimation, WindowAnimation {
+    // One damped motion instead of four separately eased segments. The
+    // envelope brings both angle and angular velocity to zero at the end.
+    static let entranceAngles: [Double] = (0...120).map { index in
+        let t = Double(index) / 120
+        let omega = 3 * Double.pi
+        let decay = 2.8
+        let wave = cos(omega * t) + decay / omega * sin(omega * t)
+        let envelope = exp(-decay * t) * (1 - t * t) * (1 - t * t)
+        return -.pi / 2 * envelope * wave
+    }
+
     func animateIn(window: AnimationTarget, duration: TimeInterval, completion: (() -> Void)?) {
         setupWindow(window)
-        let swing = CAKeyframeAnimation(keyPath: "transform")
-        let angles: [CGFloat] = [-.pi / 2, .pi / 4, -.pi / 8, .pi / 16, 0]
-        swing.values = angles.map(rotation)
-        swing.keyTimes = [0, 0.4, 0.6, 0.8, 1]
-        swing.timingFunctions = [
-            AnimationTiming.easeOut, AnimationTiming.easeInOut,
-            AnimationTiming.easeInOut, AnimationTiming.easeInOut
-        ]
+        let swing = CAKeyframeAnimation(keyPath: "transform.rotation.x")
+        swing.values = Self.entranceAngles
+        swing.calculationMode = .linear
         animate(window, swing: swing, entering: true, duration: duration, completion: completion)
     }
 
     func animateOut(window: AnimationTarget, duration: TimeInterval, completion: (() -> Void)?) {
-        let swing = CABasicAnimation(keyPath: "transform")
-        swing.fromValue = CATransform3DIdentity
-        swing.toValue = rotation(-.pi / 2)
+        let swing = CABasicAnimation(keyPath: "transform.rotation.x")
+        swing.fromValue = 0
+        swing.toValue = -Double.pi / 2
         swing.timingFunction = AnimationTiming.easeIn
         animate(window, swing: swing, entering: false, duration: duration, completion: completion)
-    }
-
-    private func rotation(_ angle: CGFloat) -> CATransform3D {
-        var perspective = CATransform3DIdentity
-        perspective.m34 = -1 / 500
-        return CATransform3DRotate(perspective, angle, 1, 0, 0)
     }
 
     private func animate(_ window: AnimationTarget, swing: CAPropertyAnimation, entering: Bool,
@@ -44,6 +44,10 @@ final class SwingAnimation: BaseWindowAnimation, WindowAnimation {
         let group = CAAnimationGroup()
         group.animations = [swing, fade]
         group.duration = duration
+        if let screen = view.window?.screen, screen.maximumFramesPerSecond > 0 {
+            let fps = Float(screen.maximumFramesPerSecond)
+            group.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, fps), maximum: fps, preferred: fps)
+        }
 
         let anchor = layer.anchorPoint
         let position = layer.position
@@ -51,6 +55,7 @@ final class SwingAnimation: BaseWindowAnimation, WindowAnimation {
             guard finished else { return }
             CATransaction.begin()
             CATransaction.setDisableActions(true)
+            layer?.shouldRasterize = false
             layer?.anchorPoint = anchor
             layer?.position = position
             CATransaction.commit()
@@ -59,7 +64,11 @@ final class SwingAnimation: BaseWindowAnimation, WindowAnimation {
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        view.alphaValue = entering ? 1 : 0
+        // Composite the flag, material and text at the display's native
+        // resolution, then rotate that single surface in the render server.
+        layer.rasterizationScale = view.window?.backingScaleFactor ?? layer.contentsScale
+        layer.shouldRasterize = true
+        layer.opacity = entering ? 1 : 0
         layer.anchorPoint = CGPoint(x: 0.5, y: 1)
         layer.position = CGPoint(x: position.x + (0.5 - anchor.x) * layer.bounds.width,
                                  y: position.y + (1 - anchor.y) * layer.bounds.height)
