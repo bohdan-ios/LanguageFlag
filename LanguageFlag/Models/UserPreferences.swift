@@ -134,7 +134,9 @@ final class UserPreferences: ObservableObject {
         static let showShortcuts = "showShortcuts"
         static let showInMenuBar = "showInMenuBar"
         static let resetAnimationOnChange = "resetAnimationOnChange"
-        static let showCapsLockIndicator = "showCapsLockIndicator"
+        // Older versions persisted true even when the switch was never touched.
+        // Only an explicit choice made under the opt-in policy should enable it.
+        static let capsLockIndicatorOptIn = "capsLockIndicatorOptIn"
         static let bypassClick = "bypassClick"
         static let showDockIndicator = "showDockIndicator"
         static let playSoundOnSwitch = "playSoundOnSwitch"
@@ -192,7 +194,7 @@ final class UserPreferences: ObservableObject {
     }
 
     @Published var showCapsLockIndicator: Bool {
-        didSet { defaults.set(showCapsLockIndicator, forKey: Keys.showCapsLockIndicator) }
+        didSet { defaults.set(showCapsLockIndicator, forKey: Keys.capsLockIndicatorOptIn) }
     }
     
     @Published var bypassClick: Bool {
@@ -220,28 +222,10 @@ final class UserPreferences: ObservableObject {
     }
 
     // MARK: - Initialization
-    private init() {
-        self.defaults = .standard
-        self.displayDuration = 1.0
-        self.opacity = 0.95
-        self.animationDuration = 0.3
-        self.showShortcuts = false
-        self.showInMenuBar = false
-        self.resetAnimationOnChange = true
-        self.showCapsLockIndicator = true
-        self.bypassClick = true
-        self.showDockIndicator = false
-        self.playSoundOnSwitch = false
-        self.displayPosition = .bottomCenter
-        self.windowSize = .medium
-        self.animationStyle = .fade
-        self.selectedSoundEffect = .defaultEffect
-        self.soundVolume = 0.7
-
-        loadSavedPreferences()
+    private convenience init() {
+        self.init(defaults: .standard)
     }
 
-    // Initializer for testing with dependency injection
     init(defaults: UserDefaults) {
         self.defaults = defaults
         self.displayDuration = 1.0
@@ -250,7 +234,7 @@ final class UserPreferences: ObservableObject {
         self.showShortcuts = false
         self.showInMenuBar = false
         self.resetAnimationOnChange = true
-        self.showCapsLockIndicator = true
+        self.showCapsLockIndicator = false
         self.bypassClick = true
         self.showDockIndicator = false
         self.playSoundOnSwitch = false
@@ -271,7 +255,7 @@ final class UserPreferences: ObservableObject {
         self.showShortcuts = defaults.object(forKey: Keys.showShortcuts) as? Bool ?? false
         self.showInMenuBar = defaults.object(forKey: Keys.showInMenuBar) as? Bool ?? false
         self.resetAnimationOnChange = defaults.object(forKey: Keys.resetAnimationOnChange) as? Bool ?? true
-        self.showCapsLockIndicator = defaults.object(forKey: Keys.showCapsLockIndicator) as? Bool ?? true
+        self.showCapsLockIndicator = defaults.bool(forKey: Keys.capsLockIndicatorOptIn)
         self.bypassClick = defaults.object(forKey: Keys.bypassClick) as? Bool ?? true
         self.showDockIndicator = defaults.object(forKey: Keys.showDockIndicator) as? Bool ?? false
         self.playSoundOnSwitch = defaults.object(forKey: Keys.playSoundOnSwitch) as? Bool ?? false
@@ -325,7 +309,7 @@ final class UserPreferences: ObservableObject {
         showShortcuts = false
         showInMenuBar = false
         resetAnimationOnChange = true
-        showCapsLockIndicator = true
+        showCapsLockIndicator = false
         bypassClick = true
         showDockIndicator = false
         playSoundOnSwitch = false

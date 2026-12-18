@@ -31,7 +31,7 @@ extension NotificationManager {
     @objc
     private func handleInputSourceChange() {
         let currentLayout = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
-        let isCapsLockOn = capsLockManager.isCapsLockEnabled
+        let isCapsLockOn = capsLockManager.stateForLayoutChange()
         let model = KeyboardLayoutNotification(keyboardLayout: currentLayout.name,
                                                keyboardLayoutID: currentLayout.id,
                                                isCapsLockEnabled: isCapsLockOn,

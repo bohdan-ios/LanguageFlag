@@ -21,6 +21,7 @@ struct UserPreferencesTests {
             #expect(prefs.opacity == 0.95, "Default opacity should be 0.95")
             #expect(prefs.animationDuration == 0.3, "Default animation duration should be 0.3")
             #expect(prefs.showShortcuts == false, "showShortcuts should default to false")
+            #expect(!prefs.showCapsLockIndicator)
             #expect(prefs.showInMenuBar == false, "showInMenuBar should default to false")
             #expect(prefs.resetAnimationOnChange == true, "resetAnimationOnChange should default to true")
             #expect(prefs.displayPosition == .bottomCenter, "Default position should be bottom center")
@@ -34,6 +35,24 @@ struct UserPreferencesTests {
     @Suite("Data Persistence")
     struct PersistenceTests {
         
+        @Test("An old auto-saved Caps Lock default is not an opt-in", arguments: [true, false])
+        func capsLockUpgrade(legacyValue: Bool) {
+            let defaults = MockUserDefaults()
+            defaults.set(legacyValue, forKey: "showCapsLockIndicator")
+            defaults.set(true, forKey: "showInMenuBar")
+
+            let settings = UserPreferences(defaults: defaults)
+            #expect(!settings.showCapsLockIndicator)
+            #expect(settings.showInMenuBar)
+            settings.showCapsLockIndicator = true
+
+            let relaunched = UserPreferences(defaults: defaults)
+            #expect(relaunched.showCapsLockIndicator)
+            relaunched.resetToDefaults()
+            #expect(!relaunched.showCapsLockIndicator)
+            #expect(!UserPreferences(defaults: defaults).showCapsLockIndicator)
+        }
+
         @Test("Display duration persists")
         func testDisplayDurationPersistence() async throws {
             let mockDefaults = MockUserDefaults()

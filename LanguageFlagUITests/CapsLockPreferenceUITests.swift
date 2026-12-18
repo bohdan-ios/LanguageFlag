@@ -49,6 +49,7 @@ final class CapsLockPreferenceUITests: XCTestCase {
         sleep(1)
 
         let after = toggle.value as? Int
+        if after != before { toggle.click() }
         XCTAssertNotEqual(before, after, "Toggle value should change after clicking")
     }
 
@@ -84,7 +85,7 @@ final class CapsLockPreferenceUITests: XCTestCase {
     // MARK: - Helpers
 
     private func capsLockToggle() -> XCUIElement {
-        app.checkBoxes["Show indicator on Caps Lock change"]
+        app.descendants(matching: .any)["capsLockToggle"]
     }
 
     private func openPreferences() {
@@ -104,7 +105,7 @@ final class CapsLockPreferenceUITests: XCTestCase {
         _ = app.windows["LanguageFlag Preferences"].waitForExistence(timeout: 10)
 
         // General tab should be selected by default; navigate there if needed
-        let generalTab = app.tabs["General"]
+        let generalTab = app.descendants(matching: .any)["General"]
         if generalTab.waitForExistence(timeout: 3) {
             generalTab.click()
         }

@@ -14,6 +14,7 @@ final class CapsLockIndicatorUITests: XCTestCase {
 
     var app: XCUIApplication!
     private var capsLockWasOnAtStart = false
+    private var originalIndicatorPreference: Bool?
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -38,6 +39,10 @@ final class CapsLockIndicatorUITests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
+        if let originalIndicatorPreference {
+            setCapsLockPreference(enabled: originalIndicatorPreference)
+        }
+
         // Restore caps lock to the state it was in before the test suite ran
         let currentlyOn = CGEventSource
             .flagsState(.combinedSessionState)
@@ -55,7 +60,7 @@ final class CapsLockIndicatorUITests: XCTestCase {
     /// Enable Caps Lock indicator in settings, press Caps Lock ON, verify the window
     /// appears and the language label contains the caps lock character (⇪).
     func testCapsLockWindowShowsCorrectText() throws {
-        try ensureCapsLockPreferenceEnabled()
+        setCapsLockPreference(enabled: true)
 
         // Caps Lock is OFF — one press turns it ON
         holdCapsLock()
@@ -93,7 +98,7 @@ final class CapsLockIndicatorUITests: XCTestCase {
 
     /// Press Caps Lock → window appears → auto-hides after display duration
     func testCapsLockShowsIndicatorWindow() throws {
-        try ensureCapsLockPreferenceEnabled()
+        setCapsLockPreference(enabled: true)
 
         // Caps Lock is OFF — press to turn ON
         holdCapsLock()
@@ -113,7 +118,7 @@ final class CapsLockIndicatorUITests: XCTestCase {
     /// Press Caps Lock ON → window shows → hides → press again OFF → window shows →
     /// hides → press again ON → window shows again
     func testCapsLockShowsHidesAndShowsAgain() throws {
-        try ensureCapsLockPreferenceEnabled()
+        setCapsLockPreference(enabled: true)
 
         let window = app.windows["LanguageIndicatorWindow"]
 
@@ -162,7 +167,7 @@ final class CapsLockIndicatorUITests: XCTestCase {
 
     /// When Caps Lock turns OFF the window should appear but WITHOUT the ⇪ character.
     func testCapsLockOffWindowHasNoCapsIndicator() throws {
-        try ensureCapsLockPreferenceEnabled()
+        setCapsLockPreference(enabled: true)
 
         let window = app.windows["LanguageIndicatorWindow"]
 
@@ -190,7 +195,7 @@ final class CapsLockIndicatorUITests: XCTestCase {
 
     /// The window must always contain a non-empty language name label.
     func testWindowContainsNonEmptyLanguageName() throws {
-        try ensureCapsLockPreferenceEnabled()
+        setCapsLockPreference(enabled: true)
 
         holdCapsLock()
 
@@ -219,7 +224,6 @@ final class CapsLockIndicatorUITests: XCTestCase {
 
     /// Disabling the Caps Lock indicator preference prevents the window from appearing.
     func testCapsLockIndicatorPreferenceOffPreventsWindow() throws {
-        try ensureCapsLockPreferenceEnabled()
         setCapsLockPreference(enabled: false)
 
         // Press Caps Lock — window must NOT appear
@@ -228,14 +232,11 @@ final class CapsLockIndicatorUITests: XCTestCase {
 
         let window = app.windows["LanguageIndicatorWindow"]
         XCTAssertFalse(window.exists, "Window must NOT appear when the Caps Lock indicator is disabled")
-
-        // Restore preference so tearDown leaves state clean
-        try ensureCapsLockPreferenceEnabled()
     }
 
     /// Rapid successive Caps Lock presses must not crash the app or leave a stale window.
     func testRapidCapsLockPressesAppRemainsResponsive() throws {
-        try ensureCapsLockPreferenceEnabled()
+        setCapsLockPreference(enabled: true)
 
         // 4 rapid presses: ON / OFF / ON / OFF
         for _ in 1...4 {
@@ -258,7 +259,7 @@ final class CapsLockIndicatorUITests: XCTestCase {
     /// Pressing Caps Lock while the window is already visible resets the hide timer
     /// so the window stays on screen for a full display duration from the new press.
     func testCapsLockWhileWindowVisibleResetsTimer() throws {
-        try ensureCapsLockPreferenceEnabled()
+        setCapsLockPreference(enabled: true)
 
         let window = app.windows["LanguageIndicatorWindow"]
 
@@ -308,58 +309,6 @@ final class CapsLockIndicatorUITests: XCTestCase {
         usleep(200_000)  // settle
     }
 
-    /// Opens preferences, navigates to General, and ensures the Caps Lock toggle is ON.
-    private func ensureCapsLockPreferenceEnabled() throws {
-        let statusItem = app.statusItems.firstMatch
-
-        guard statusItem.waitForExistence(timeout: 3) else {
-            XCTFail("Status bar item not found"); return
-        }
-
-        statusItem.click()
-//        sleep(1) // wait for menu to fully open and render
-
-        let prefsItem = app.menuItems["Preferences..."]
-
-        guard prefsItem.waitForExistence(timeout: 3) else {
-            XCTFail("Preferences menu item not found"); return
-        }
-
-        prefsItem.click()
-        _ = app.windows["LanguageFlag Preferences"].waitForExistence(timeout: 10)
-
-        let generalTab = app.tabs["General"]
-        if generalTab.waitForExistence(timeout: 3) { generalTab.click() }
-
-        let prefsWindow = app.windows["LanguageFlag Preferences"]
-
-        // Scroll to the bottom to ensure the caps lock toggle is visible
-        let scrollView = prefsWindow.scrollViews.firstMatch
-        if scrollView.waitForExistence(timeout: 2) {
-            scrollView.scroll(byDeltaX: 0, deltaY: -300)
-//            sleep(1)
-        }
-
-        let toggle = prefsWindow
-            .descendants(matching: .any)
-            .matching(identifier: "capsLockToggle")
-            .firstMatch
-
-        guard toggle.waitForExistence(timeout: 3) else {
-            XCTFail("Caps Lock toggle not found"); return
-        }
-
-        // Turn on if currently off
-        if toggle.value as? String == "0" || toggle.value as? Int == 0 {
-            toggle.click()
-//            sleep(1)
-        }
-
-        // Close preferences window
-        prefsWindow.buttons[XCUIIdentifierCloseWindow].click()
-//        sleep(1)
-    }
-
     /// Opens preferences and sets the Caps Lock toggle to the given state.
     private func setCapsLockPreference(enabled: Bool) {
         let statusItem = app.statusItems.firstMatch
@@ -382,17 +331,10 @@ final class CapsLockIndicatorUITests: XCTestCase {
         prefsItem.click()
         _ = app.windows["LanguageFlag Preferences"].waitForExistence(timeout: 10)
 
-        let generalTab = app.tabs["General"]
+        let generalTab = app.descendants(matching: .any)["General"]
         if generalTab.waitForExistence(timeout: 3) { generalTab.click() }
 
         let prefsWindow = app.windows["LanguageFlag Preferences"]
-
-        // Scroll to the bottom to ensure the caps lock toggle is visible
-        let scrollView = prefsWindow.scrollViews.firstMatch
-        if scrollView.waitForExistence(timeout: 2) {
-            scrollView.scroll(byDeltaX: 0, deltaY: -300)
-            sleep(1)
-        }
 
         let toggle = prefsWindow.descendants(matching: .any)
             .matching(identifier: "capsLockToggle")
@@ -406,6 +348,7 @@ final class CapsLockIndicatorUITests: XCTestCase {
         let isOn = toggle.value as? String == "1" || toggle.value as? Int == 1
 
         if isOn != enabled {
+            if originalIndicatorPreference == nil { originalIndicatorPreference = isOn }
             toggle.click()
             sleep(1)
         }

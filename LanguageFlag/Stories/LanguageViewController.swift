@@ -15,8 +15,9 @@ class LanguageViewController: NSViewController {
 
     // MARK: - Variables
     private let layoutImageContainer = LayoutImageContainer.shared
-    private var previousModel: KeyboardLayoutNotification?
-    private let preferences = UserPreferences.shared
+    private var markerCheck: AnyCancellable?
+    private let preferences: UserPreferences
+    private let readCapsLock: () -> Bool?
     private var cancellables = Set<AnyCancellable>()
 
     // Size constraints that need to be updated
@@ -67,7 +68,9 @@ class LanguageViewController: NSViewController {
     }()
 
     // MARK: - Initialization
-    init() {
+    init(preferences: UserPreferences = .shared, readCapsLock: @escaping () -> Bool? = CapsLockManager.systemState) {
+        self.preferences = preferences
+        self.readCapsLock = readCapsLock
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -85,7 +88,7 @@ class LanguageViewController: NSViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        setupUI()
+        showCurrentLayout(capsLock: false)
         addObserver()
         observePreferencesChanges()
     }
@@ -104,7 +107,6 @@ extension LanguageViewController {
     private func keyboardLayoutChanged(notification: NSNotification) {
         guard let model = notification.object as? KeyboardLayoutNotification else { return }
 
-        previousModel = model
         changeFlagImage(keyboardLayout: model.keyboardLayout,
                         keyboardLayoutID: model.keyboardLayoutID,
                         isCapsLockEnabled: model.isCapsLockEnabled,
@@ -113,22 +115,8 @@ extension LanguageViewController {
     
     @objc
     private func capsLockChanged(notification: NSNotification) {
-        guard let newBool = notification.object as? Bool else { return }
-
-        let layout: TISInputSource
-        if let previous = previousModel {
-            changeFlagImage(keyboardLayout: previous.keyboardLayout,
-                            keyboardLayoutID: previous.keyboardLayoutID,
-                            isCapsLockEnabled: newBool,
-                            iconRef: previous.iconRef)
-        } else {
-            // No layout change has occurred yet — use the current system layout
-            layout = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
-            changeFlagImage(keyboardLayout: layout.name,
-                            keyboardLayoutID: layout.id,
-                            isCapsLockEnabled: newBool,
-                            iconRef: layout.iconRef)
-        }
+        guard preferences.showCapsLockIndicator, let enabled = notification.object as? Bool else { return }
+        showCurrentLayout(capsLock: enabled)
     }
 }
 
@@ -195,17 +183,12 @@ extension LanguageViewController {
         ])
     }
 
-    private func setupUI() {
-        let currentLayout = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
-        let model = KeyboardLayoutNotification(keyboardLayout: currentLayout.name,
-                                               keyboardLayoutID: currentLayout.id,
-                                               isCapsLockEnabled: false,
-                                               iconRef: currentLayout.iconRef)
-
-        changeFlagImage(keyboardLayout: model.keyboardLayout,
-                        keyboardLayoutID: model.keyboardLayoutID,
-                        isCapsLockEnabled: model.isCapsLockEnabled,
-                        iconRef: model.iconRef)
+    private func showCurrentLayout(capsLock: Bool) {
+        let source = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
+        changeFlagImage(keyboardLayout: source.name,
+                        keyboardLayoutID: source.id,
+                        isCapsLockEnabled: capsLock,
+                        iconRef: source.iconRef)
     }
 
     private func addObserver() {
@@ -264,14 +247,29 @@ extension LanguageViewController {
                                  keyboardLayoutID: String,
                                  isCapsLockEnabled: Bool,
                                  iconRef: IconRef?) {
-        let languageText = (isCapsLockEnabled && preferences.showCapsLockIndicator) ? "⇪ " + keyboardLayout : keyboardLayout
-
-        guard let image = layoutImageContainer.getImage(forID: keyboardLayoutID, name: keyboardLayout) else {
+        markerCheck = nil
+        let showMarker = isCapsLockEnabled && preferences.showCapsLockIndicator && readCapsLock() == true
+        let languageText = showMarker ? "⇪ " + keyboardLayout : keyboardLayout
+        if let image = layoutImageContainer.getImage(forID: keyboardLayoutID, name: keyboardLayout) {
+            set(bigLabelText: "", flagImage: image, languageLabelText: languageText)
+        } else {
             tryToSetImage(with: iconRef, languageText: languageText)
-            return
         }
 
-        set(bigLabelText: "", flagImage: image, languageLabelText: languageText)
+        // A release can be missed while another app has focus. Only recheck
+        // while ⇪ is visible, and clear it without replaying the animation.
+        guard showMarker else { return }
+        let label = flagImageView.image == nil ? bigLabel : languageNameLabel
+        markerCheck = Timer.publish(every: 0.1, on: .main, in: .common)
+            .autoconnect()
+            .sink { [weak self] _ in
+                guard let self else { return }
+                if self.view.window?.isVisible != true || !self.preferences.showCapsLockIndicator
+                    || self.readCapsLock() != true {
+                    label.stringValue = keyboardLayout
+                    self.markerCheck = nil
+                }
+            }
     }
 
     private func tryToSetImage(with iconRef: IconRef?,
