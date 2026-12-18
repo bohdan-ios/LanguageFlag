@@ -60,6 +60,9 @@ enum SoundEffect: String, Codable, CaseIterable {
     case blip = "sound-blip"
     case click = "sound-click"
     case click2 = "sound-click-2"
+    case softTap = "sound-soft-tap"
+    case woodKey = "sound-wood-key"
+    case paperFlick = "sound-paper-flick"
     case ding = "sound-ding"
     case notify = "sound-notify"
     case notify2 = "sound-notify-2"
@@ -68,11 +71,16 @@ enum SoundEffect: String, Codable, CaseIterable {
     case `switch` = "sound-switch"
     case switch2 = "sound-switch-2"
 
+    static let defaultEffect: SoundEffect = .click2
+
     var displayName: String {
         switch self {
         case .blip: return "Blip"
         case .click: return "Click"
         case .click2: return "Click 2"
+        case .softTap: return "Soft Tap"
+        case .woodKey: return "Wood Key"
+        case .paperFlick: return "Paper Flick"
         case .ding: return "Ding"
         case .notify: return "Notification"
         case .notify2: return "Notification 2"
@@ -227,7 +235,7 @@ final class UserPreferences: ObservableObject {
         self.displayPosition = .bottomCenter
         self.windowSize = .medium
         self.animationStyle = .fade
-        self.selectedSoundEffect = .click
+        self.selectedSoundEffect = .defaultEffect
         self.soundVolume = 0.7
 
         loadSavedPreferences()
@@ -249,7 +257,7 @@ final class UserPreferences: ObservableObject {
         self.displayPosition = .bottomCenter
         self.windowSize = .medium
         self.animationStyle = .fade
-        self.selectedSoundEffect = .click
+        self.selectedSoundEffect = .defaultEffect
         self.soundVolume = 0.7
 
         loadSavedPreferences()
@@ -303,7 +311,7 @@ final class UserPreferences: ObservableObject {
         {
             self.selectedSoundEffect = decoded
         } else {
-            self.selectedSoundEffect = .click
+            self.selectedSoundEffect = .defaultEffect
         }
     }
 
@@ -321,7 +329,7 @@ final class UserPreferences: ObservableObject {
         bypassClick = true
         showDockIndicator = false
         playSoundOnSwitch = false
-        selectedSoundEffect = .click
+        selectedSoundEffect = .defaultEffect
         soundVolume = 0.7
     }
 }
