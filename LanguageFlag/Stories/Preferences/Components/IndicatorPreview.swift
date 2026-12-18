@@ -18,6 +18,8 @@ struct IndicatorPreview: NSViewRepresentable {
 
     func makeNSView(context: Context) -> PreviewHost {
         let host = PreviewHost()
+        host.wantsLayer = true
+        host.layer?.masksToBounds = false
         // Slide and bounce can extend beyond the tile. Clip at the desktop edge.
         if #available(macOS 14.0, *) { host.clipsToBounds = false }
         return host
@@ -37,6 +39,7 @@ struct IndicatorPreview: NSViewRepresentable {
         private var playback: Task<Void, Never>?
         private var entrance: IndicatorEntrance?
         private var hideAt: TimeInterval = 0
+        private var lastStartedReplay = 0
 
         func cancel() {
             entrance = nil
@@ -45,18 +48,22 @@ struct IndicatorPreview: NSViewRepresentable {
         }
 
         func update(_ next: IndicatorPreview) {
-            defer { current = next }
-            guard let previous = current else {
-                install(next)
+            // Layout images can arrive after the button was pressed. Consume
+            // the request only when playback actually starts at a usable size.
+            guard next.scale > 0 else {
+                cancel()
+                current = nil
                 return
             }
-            let requested = next.replay != previous.replay
+            defer { current = next }
+            let previous = current ?? next
+            let requested = next.replay != lastStartedReplay
             let effectChanged = next.style != previous.style || next.duration != previous.duration
                 || next.timeOnScreen != previous.timeOnScreen
             let needsRebuild = next.scale != previous.scale || next.size != previous.size
                 || next.position != previous.position || next.reduceMotion != previous.reduceMotion
             let layoutChanged = next.layout.id != previous.layout.id
-            guard requested || effectChanged || needsRebuild || layoutChanged
+            guard current == nil || requested || effectChanged || needsRebuild || layoutChanged
                 || next.layout.image !== previous.layout.image else { return }
 
             // The static preview is already visible. Its Replay button is
@@ -79,13 +86,20 @@ struct IndicatorPreview: NSViewRepresentable {
 
             playback = Task { @MainActor [weak self] in
                 do {
-                    // Coalesce continuous slider changes.
-                    try await Task.sleep(nanoseconds: requested ? 1_000_000 : 140_000_000)
+                    // Coalesce slider changes, but play an explicit request on
+                    // the next main-actor turn, once the tile has its bounds.
+                    if !requested { try await Task.sleep(nanoseconds: 140_000_000) }
                     try Task.checkCancellation()
+                    target.layoutSubtreeIfNeeded()
+                    self?.lastStartedReplay = next.replay
                     let effect = WindowAnimationFactory.animation(for: next.style)
                     if let slide = effect as? SlideAnimation {
                         slide.forcedDirection = next.direction
-                        slide.forcedMaxDistance = next.distance
+                        // Edge padding scales down to about 10 pt. Give Slide
+                        // enough travel to distinguish it from Fade in the miniature.
+                        let span = next.direction == .left || next.direction == .right
+                            ? target.bounds.width : target.bounds.height
+                        slide.forcedMaxDistance = max(next.distance, span / 2)
                     }
                     let start = ProcessInfo.processInfo.systemUptime
                     let entrance = IndicatorEntrance(style: next.style, duration: next.duration, at: start)
@@ -117,6 +131,8 @@ struct IndicatorPreview: NSViewRepresentable {
             let frame = CGRect(x: 0, y: 0, width: dimensions.width * preview.scale,
                                height: dimensions.height * preview.scale)
             let target = PreviewTarget(frame: frame)
+            target.wantsLayer = true
+            target.layer?.masksToBounds = false
             if #available(macOS 14.0, *) { target.clipsToBounds = false }
             let content = NSHostingView(rootView: PreviewTile(preview: preview))
             tile = content
@@ -133,16 +149,37 @@ private final class PreviewTarget: NSView, AnimationTarget {
     var contentView: NSView? { subviews.first }
     var animationBounds: NSRect? { superview?.bounds }
 
-    func presentForAnimation() { alphaValue = 1 }
+    func presentForAnimation() { setVisible(true, animated: false) }
 
     func setVisible(_ visible: Bool, animated: Bool) {
-        let target = animated ? animator() : self
-        target.alphaValue = visible ? 1 : 0
+        guard let layer else { return }
+        let start = layer.opacity
+        let end: Float = visible ? 1 : 0
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.opacity = end
+        if animated { animate("opacity", from: start, to: end) }
+        CATransaction.commit()
     }
 
     func move(to frame: NSRect, animated: Bool) {
-        let target = animated ? animator() : self
-        target.frame = frame
+        // AppKit can coalesce both frame writes on a newly inserted view.
+        // Keep the final frame and explicitly animate from the previous origin.
+        let origin = self.frame.origin
+        self.frame = frame
+        guard animated else { return }
+        let offset = CATransform3DMakeTranslation(origin.x - frame.minX, origin.y - frame.minY, 0)
+        animate("transform", from: NSValue(caTransform3D: offset),
+                to: NSValue(caTransform3D: CATransform3DIdentity))
+    }
+
+    private func animate(_ key: String, from: Any, to: Any) {
+        let animation = CABasicAnimation(keyPath: key)
+        animation.fromValue = from
+        animation.toValue = to
+        animation.duration = NSAnimationContext.current.duration
+        animation.timingFunction = NSAnimationContext.current.timingFunction
+        layer?.add(animation, forKey: key)
     }
 }
 

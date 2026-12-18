@@ -1,5 +1,6 @@
 import Testing
 import AppKit
+import QuartzCore
 import Combine
 @testable import LanguageFlag
 
@@ -253,6 +254,73 @@ struct AnimationPreviewTests {
             #expect(host.subviews.first === playing)
             host.update(sample("U.S.", restart: false, replay: 1))
             #expect(host.subviews.first !== playing)
+        }
+
+        @MainActor
+        @Test("Replay pressed before the first layout survives sizing and completes")
+        func firstReplay() async throws {
+            let host = IndicatorPreview.PreviewHost(frame: CGRect(x: 0, y: 0, width: 140, height: 90))
+            defer { host.cancel() }
+            func sample(scale: CGFloat) -> IndicatorPreview {
+                let layout = CustomImagesViewModel.LayoutEntry(id: "US", name: "U.S.", image: nil, hasCustom: false)
+                return IndicatorPreview(layout: layout, scale: scale, size: .medium, position: .bottomCenter,
+                                        direction: .down, distance: 10, style: .slide, duration: 0.1,
+                                        timeOnScreen: 0.5, restartOnLayoutChange: false, replay: 1, reduceMotion: true)
+            }
+
+            host.update(sample(scale: 0))
+            host.update(sample(scale: 0.38))
+            host.update(sample(scale: 0.4))
+            let playing = try #require(host.subviews.first)
+            // After the exit finishes the preview restores a static tile.
+            for _ in 0..<100 where host.subviews.first === playing {
+                try await Task.sleep(nanoseconds: 20_000_000)
+            }
+            let restored = try #require(host.subviews.first)
+            #expect(restored !== playing)
+            host.update(sample(scale: 0.4))
+            #expect(host.subviews.first === restored)
+        }
+
+        @MainActor
+        @Test("Slide moves and fades in both directions on a newly created preview")
+        func slideMotion() throws {
+            let host = IndicatorPreview.PreviewHost(frame: CGRect(x: 0, y: 0, width: 140, height: 90))
+            let layout = CustomImagesViewModel.LayoutEntry(id: "US", name: "U.S.", image: nil, hasCustom: false)
+            host.update(IndicatorPreview(layout: layout, scale: 0.4, size: .medium, position: .bottomCenter,
+                                         direction: .down, distance: 10, style: .slide, duration: 0.4,
+                                         timeOnScreen: 1, restartOnLayoutChange: false, replay: 0, reduceMotion: false))
+            let view = try #require(host.subviews.first)
+            let target = try #require(view as? AnimationTarget)
+            let layer = try #require(view.layer)
+            let slide = SlideAnimation()
+            slide.forcedMaxDistance = 32
+            let directions: [(SlideDirection, CGFloat, CGFloat)] = [
+                (.up, 0, 32), (.down, 0, -32), (.left, -32, 0), (.right, 32, 0)
+            ]
+            for (direction, x, y) in directions {
+                view.setFrameOrigin(.zero)
+                slide.forcedDirection = direction
+                for showing in [true, false] {
+                    layer.removeAllAnimations()
+                    if showing {
+                        slide.animateIn(window: target, duration: 0.4, completion: nil)
+                    } else {
+                        slide.animateOut(window: target, duration: 0.4, completion: nil)
+                    }
+                    let move = try #require(layer.animation(forKey: "transform") as? CABasicAnimation)
+                    let from = try #require(move.fromValue as? NSValue)
+                    let to = try #require(move.toValue as? NSValue)
+                    let fade = try #require(layer.animation(forKey: "opacity") as? CABasicAnimation)
+                    #expect(move.duration == 0.4)
+                    #expect(fade.duration == move.duration)
+                    #expect(from.caTransform3DValue.m41 == (showing ? x : -x))
+                    #expect(from.caTransform3DValue.m42 == (showing ? y : -y))
+                    #expect(CATransform3DIsIdentity(to.caTransform3DValue))
+                    #expect(layer.opacity == (showing ? 1 : 0))
+                    #expect(view.frame.origin == (showing ? .zero : CGPoint(x: x, y: y)))
+                }
+            }
         }
 
         @Test("Rapid style changes are handled gracefully")
