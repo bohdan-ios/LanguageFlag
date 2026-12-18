@@ -42,13 +42,6 @@ final class LanguageWindowController: NSWindowController {
 
     // MARK: - Public Methods
 
-    /// Shows a preview of the window with current preferences
-    func showPreview(force: Bool = false) {
-        hideTask?.cancel()
-        runShowWindowAnimation(force: force)
-        scheduleHide()
-    }
-
     /// Updates the window frame based on the current screenRect
     func updateWindowFrameIfNeeded() {
         updateWindowFrame()
@@ -61,16 +54,16 @@ private extension LanguageWindowController {
     @objc
     func keyboardLayoutChanged(notification: NSNotification) {
         hideTask?.cancel()
-        runShowWindowAnimation(force: false)
+        runShowWindowAnimation()
         scheduleHide()
     }
 
     @objc
     func capsLockChanged(notification: NSNotification) {
-        guard notification.object is Bool else { return }
+        guard preferences.showCapsLockIndicator, notification.object is Bool else { return }
 
         hideTask?.cancel()
-        runShowWindowAnimation(force: false)
+        runShowWindowAnimation()
         scheduleHide()
     }
 }
@@ -121,43 +114,6 @@ private extension LanguageWindowController {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] newOpacity in
                 self?.window?.alphaValue = CGFloat(newOpacity)
-            }
-            .store(in: &cancellables)
-
-        preferences.$animationDuration
-            .dropFirst()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                self?.restartAnimation()
-            }
-            .store(in: &cancellables)
-        
-        // NEW: Observe animation style changes and show preview unconditionally (forced)
-        preferences.$animationStyle
-            .dropFirst()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                self?.showPreview(force: true)
-            }
-            .store(in: &cancellables)
-        
-        // NEW: Observe window size changes and update frame + preview
-        preferences.$windowSize
-            .dropFirst()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                self?.updateWindowFrame()
-                self?.showPreview()
-            }
-            .store(in: &cancellables)
-        
-        // NEW: Observe display position changes and update frame + preview
-        preferences.$displayPosition
-            .dropFirst()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                self?.updateWindowFrame()
-                self?.showPreview()
             }
             .store(in: &cancellables)
     }
@@ -215,33 +171,12 @@ private extension LanguageWindowController {
             window?.orderOut(nil)
         }
     }
-
-    func restartAnimation() {
-        guard
-            let window = window,
-            window.alphaValue > 0
-        else {
-            return
-        }
-
-        runHideWindowAnimation()
-
-        Task { [weak self] in
-            do {
-                try await Task.sleep(nanoseconds: 100_000_000) // 100ms
-            } catch {
-                return
-            }
-
-            self?.showPreview()
-        }
-    }
 }
 
 // MARK: - Animation Dispatch
 private extension LanguageWindowController {
 
-    func runShowWindowAnimation(force: Bool = false) {
+    func runShowWindowAnimation() {
         guard
             let window = window,
             let screenRect = screenRect
@@ -253,8 +188,7 @@ private extension LanguageWindowController {
             window: window,
             style: preferences.animationStyle,
             duration: preferences.animationDuration,
-            screenRect: screenRect,
-            force: force
+            screenRect: screenRect
         )
     }
 

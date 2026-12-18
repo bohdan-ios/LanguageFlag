@@ -7,16 +7,28 @@ final class CustomImagesViewModel: ObservableObject {
     @Published private(set) var layouts: [LayoutEntry] = []
     @Published private(set) var isLoading = false
 
+    @Published var previewID = ""
+    @Published var imageError: String?
+
+    var previewLayout: LayoutEntry? {
+        layouts.first { $0.id == previewID } ?? layouts.first
+    }
+
     private let imageContainer = LayoutImageContainer.shared
     private let imageStore = CustomLayoutImageStore.shared
 
     // MARK: - Data
     func loadLayouts() {
-        isLoading = true
+        guard !isLoading else { return }
+        if previewID.isEmpty {
+            previewID = TISCopyCurrentKeyboardInputSource().takeRetainedValue().id
+        }
 
         // TISCreateInputSourceList must run on the main thread (HIToolbox assertion).
         // Collect stable (id, name) pairs here, then load images off-thread.
         let sources = collectSources()
+        guard !sources.elementsEqual(layouts, by: { $0.id == $1.id && $0.name == $1.name }) else { return }
+        isLoading = true
 
         Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
@@ -44,21 +56,19 @@ final class CustomImagesViewModel: ObservableObject {
                 continue
             }
 
-            sources.append((id: tisString(source, kTISPropertyInputSourceID),
-                            name: tisString(source, kTISPropertyLocalizedName)))
+            sources.append((id: source.id, name: source.name))
         }
 
-        return sources
-    }
+        if sources.isEmpty {
+            let current = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
+            if !current.id.isEmpty { sources.append((current.id, current.name)) }
+        }
 
-    private func tisString(_ source: TISInputSource, _ key: CFString) -> String {
-        guard let ptr = TISGetInputSourceProperty(source, key) else { return "" }
-
-        return Unmanaged<AnyObject>.fromOpaque(ptr).takeUnretainedValue() as? String ?? ""
+        return sources.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     private func buildLayoutEntries(from sources: [(id: String, name: String)]) -> [LayoutEntry] {
-        var result = sources.map { source in
+        sources.map { source in
             LayoutEntry(
                 id: source.id,
                 name: source.name,
@@ -66,10 +76,6 @@ final class CustomImagesViewModel: ObservableObject {
                 hasCustom: imageStore.hasCustomImage(forID: source.id)
             )
         }
-
-        result.sort { $0.name < $1.name }
-
-        return result
     }
 
     // MARK: - Actions
@@ -80,38 +86,42 @@ final class CustomImagesViewModel: ObservableObject {
         panel.canChooseDirectories = false
         panel.message = "Choose an image for \"\(layoutName)\""
 
-        guard
-            panel.runModal() == .OK,
-            let url = panel.url,
-            let image = NSImage(contentsOf: url)
-        else {
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        save(url: url, layoutID: layoutID)
+    }
+
+    func save(url: URL, layoutID: String) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard url.isFileURL, let image = NSImage(contentsOf: url), image.isValid else {
+            imageError = "Choose a readable PNG, JPEG, TIFF, BMP, GIF or SVG image."
             return
         }
-
-        try? imageStore.save(image, forID: layoutID)
-        imageContainer.clearCachedImages()
-        updateEntry(id: layoutID) {
-            $0.image = image
-            $0.hasCustom = true
+        do {
+            try imageStore.save(image, forID: layoutID)
+            refresh(layoutID: layoutID)
+        } catch {
+            imageError = error.localizedDescription
         }
     }
 
     func reset(layoutID: String) {
-        try? imageStore.delete(forID: layoutID)
-        imageContainer.clearCachedImages()
-
-        let refreshed = imageContainer.getImage(for: layoutID)
-        updateEntry(id: layoutID) {
-            $0.image = refreshed
-            $0.hasCustom = false
+        do {
+            try imageStore.delete(forID: layoutID)
+            refresh(layoutID: layoutID)
+        } catch {
+            imageError = error.localizedDescription
         }
     }
 
     // MARK: - Private
-    private func updateEntry(id: String, transform: (inout LayoutEntry) -> Void) {
-        guard let index = layouts.firstIndex(where: { $0.id == id }) else { return }
-
-        transform(&layouts[index])
+    private func refresh(layoutID: String) {
+        imageContainer.clearCachedImages()
+        guard let index = layouts.firstIndex(where: { $0.id == layoutID }) else { return }
+        var entry = layouts[index]
+        entry.image = imageContainer.getImage(forID: layoutID, name: entry.name)
+        entry.hasCustom = imageStore.hasCustomImage(forID: layoutID)
+        layouts[index] = entry
     }
 }
 

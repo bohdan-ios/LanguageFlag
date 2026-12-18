@@ -1,182 +1,68 @@
 import SwiftUI
 
-/// Appearance preferences pane for opacity, animation style, and speed
 struct AppearancePreferencesPane: View {
+    @ObservedObject var preferences: UserPreferences
 
-    // MARK: - Variables
-    @Binding var opacity: Double
-    @Binding var animationStyle: AnimationStyle
-    @Binding var animationDuration: Double
-    @Binding var displayDuration: Double
-    @Binding var resetAnimationOnChange: Bool
-
-    // MARK: - Views
     var body: some View {
-        content
-    }
-    
-    private var content: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                opacitySection
-
-                Divider()
-
-                animationStyleSection
-
-                Divider()
-
-                animationSpeedSection
-                
-                Divider()
-                
-                displayDurationSection
-
-                Divider()
-
-                animationBehaviorSection
-            }
-            .padding()
-        }
-    }
-    
-    private let opacitySteps: [Double] = stride(from: 0.5, through: 1.0, by: 0.1).map { $0 }
-
-    private var opacitySection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Opacity")
-                .font(.headline)
-
-            HStack(alignment: .top, spacing: 8) {
-                VStack(spacing: 2) {
-                    Slider(value: $opacity, in: 0.5...1.0, step: 0.05)
-                        .accessibilityIdentifier("opacity_slider")
-
-                    SliderTickLabels(labels: opacitySteps.map { String(format: "%.0f%%", $0 * 100) })
+        PreferenceSection(title: "Animation") {
+            PreferenceRow(title: "Effect") {
+                Picker("Effect", selection: $preferences.animationStyle) {
+                    effects("Basic", [.fade, .slide, .scale, .blur])
+                    effects("Motion", [.flip, .bounce, .rotate, .swing, .elastic])
+                    effects("Special", [.pixelate, .hologram, .energyPortal, .digitalMaterialize,
+                                        .liquidRipple, .inkDiffusion, .vhsGlitch])
                 }
-
-                Text(String(format: "%.0f%%", opacity * 100))
-                    .frame(width: 95, alignment: .trailing)
-                    .accessibilityIdentifier("opacity_value")
+                .pickerStyle(.menu)
+                .frame(width: 185, alignment: .trailing)
+                .accessibilityIdentifier("animationStylePicker")
             }
-
-            Text("Transparency of the language window")
-                .font(.caption)
-                .foregroundColor(.secondary)
-        }
-    }
-    
-    private var animationStyleSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Animation Style")
-                .font(.headline)
-
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 8)], spacing: 8) {
-                ForEach(AnimationStyle.allCases, id: \.self) { style in
-                    animationStyleButton(for: style)
-                }
-            }
-
-            Text("How the indicator appears and disappears")
-                .font(.caption)
-                .foregroundColor(.secondary)
-        }
-    }
-    
-    private var animationBehaviorSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Animation Behavior")
-                .font(.headline)
-
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Reset animation on layout change")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                    Text("When enabled, the animation restarts each time the keyboard layout changes. When disabled, the current animation continues uninterrupted.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-
-                Spacer()
-
-                Toggle("Reset animation on layout change", isOn: $resetAnimationOnChange)
-                    .toggleStyle(.switch)
-                    .labelsHidden()
-                    .accessibilityLabel("Reset animation on layout change")
+            Divider()
+            valueSlider("Animation duration", id: "animation_duration",
+                        value: $preferences.animationDuration, range: 0.1...1, step: 0.1)
+            Divider()
+            PreferenceRow(title: "Restart on layout change",
+                          detail: "Replay even while the indicator is visible.") {
+                Toggle("Restart on layout change", isOn: $preferences.resetAnimationOnChange)
                     .accessibilityIdentifier("reset_animation_toggle")
             }
         }
+
+        PreferenceSection(title: "Visibility") {
+            valueSlider("Time on screen", id: "display_duration",
+                        value: $preferences.displayDuration, range: 0.5...5, step: 0.5)
+            Divider()
+            valueSlider("Opacity", id: "opacity", value: $preferences.opacity,
+                        range: 0.5...1, step: 0.05, isPercent: true)
+        }
     }
 
-    private let animationSpeedSteps: [Double] = stride(from: 0.1, through: 1.0, by: 0.1).map { $0 }
-
-    private var animationSpeedSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Animation Speed")
-                .font(.headline)
-
-            HStack(alignment: .top, spacing: 8) {
-                VStack(spacing: 2) {
-                    Slider(value: $animationDuration, in: 0.1...1.0, step: 0.1)
-                        .accessibilityIdentifier("animation_duration_slider")
-
-                    SliderTickLabels(labels: animationSpeedSteps.map { String(format: "%.1f", $0) })
-                }
-
-                Text(String(format: "%.1fs", animationDuration))
-                    .frame(width: 95, alignment: .trailing)
-                    .accessibilityIdentifier("animation_duration_value")
+    private func effects(_ title: String, _ styles: [AnimationStyle]) -> some View {
+        Section(header: Text(title)) {
+            ForEach(styles, id: \.self) { style in
+                Text(style.description).tag(style)
             }
-
-            Text("How fast the animated entrance and exit effects play when the window appears or disappears.")
-                .font(.caption)
-                .foregroundColor(.secondary)
         }
     }
-    
-    private let displayDurationSteps: [Double] = stride(from: 0.5, through: 5.0, by: 0.5).map { $0 }
 
-    private var displayDurationSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Display Duration")
-                .font(.headline)
-
-            HStack(alignment: .top, spacing: 8) {
-                VStack(spacing: 2) {
-                    Slider(value: $displayDuration, in: 0.5...5.0, step: 0.5)
-
-                    SliderTickLabels(labels: displayDurationSteps.map { String(format: "%.1f", $0) })
-                }
-
-                Text(String(format: "%.1fs", displayDuration))
-                    .frame(width: 95, alignment: .trailing)
+    private func valueSlider(_ title: String, id: String, value: Binding<Double>,
+                             range: ClosedRange<Double>, step: Double, isPercent: Bool = false) -> some View {
+        let formatted = isPercent
+            ? value.wrappedValue.formatted(.percent.precision(.fractionLength(0)))
+            : value.wrappedValue.formatted(.number.precision(.fractionLength(1))) + " s"
+        return VStack(spacing: 6) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(formatted)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier(id + "_value")
             }
-
-            Text("How long the language window stays visible on your screen before automatically fading away.")
-                .font(.caption)
-                .foregroundColor(.secondary)
+            Slider(value: value, in: range, step: step)
+                .accessibilityLabel(title)
+                .accessibilityValue(formatted)
+                .accessibilityIdentifier(id + "_slider")
         }
-    }
-}
-
-// MARK: - Private
-private extension AppearancePreferencesPane {
-    
-    private func animationStyleButton(for style: AnimationStyle) -> some View {
-        Button {
-            animationStyle = style
-        } label: {
-            Text(style.description)
-                .font(.caption)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
-                .background(animationStyle == style ? Color.accentColor : Color.gray.opacity(0.15))
-                .foregroundColor(animationStyle == style ? .white : .primary)
-                .cornerRadius(6)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("animation_style_\(style.rawValue.lowercased())") // ← Added for UI testing!
-        .accessibilityLabel(style.description)
+        .padding(.vertical, 12)
     }
 }

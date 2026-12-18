@@ -1,113 +1,71 @@
 import SwiftUI
 
-// MARK: - State holder (re-renders on objectWillChange, but its body is trivial)
-
-/// Owns the UserPreferences @StateObject and projects bindings into the static PreferencesView.
-/// Kept separate so that PreferencesView.body never re-runs due to UserPreferences changes.
 struct PreferencesView: View {
+    static let minimumSize = NSSize(width: 750, height: 470)
+    static let defaultSize = NSSize(width: 818, height: 525)
 
     let soundManager: SoundManager
+    let preferences: UserPreferences
 
-    @StateObject private var preferences = UserPreferences.shared
+    @State private var selectedPane: PreferencePane
+    @StateObject private var images = CustomImagesViewModel()
 
-    var body: some View {
-        PreferencesContentView(
-            displayPosition: $preferences.displayPosition,
-            windowSize: $preferences.windowSize,
-            showInMenuBar: $preferences.showInMenuBar,
-            showCapsLockIndicator: $preferences.showCapsLockIndicator,
-            bypassClick: $preferences.bypassClick,
-            showDockIndicator: $preferences.showDockIndicator,
-            playSoundOnSwitch: $preferences.playSoundOnSwitch,
-            selectedSoundEffect: $preferences.selectedSoundEffect,
-            soundVolume: $preferences.soundVolume,
-            opacity: $preferences.opacity,
-            animationStyle: $preferences.animationStyle,
-            animationDuration: $preferences.animationDuration,
-            displayDuration: $preferences.displayDuration,
-            resetAnimationOnChange: $preferences.resetAnimationOnChange,
-            showShortcuts: $preferences.showShortcuts,
-            onReset: { UserPreferences.shared.resetToDefaults() },
-            soundManager: soundManager
-        )
+    init(soundManager: SoundManager, preferences: UserPreferences = .shared, selectedPane: PreferencePane = .general) {
+        self.soundManager = soundManager
+        self.preferences = preferences
+        _selectedPane = State(initialValue: selectedPane)
     }
-}
 
-// MARK: - Static content (TabView — body only re-runs when its own @State/@Binding values change)
-
-/// Main preferences view - tab-based navigation across preference panes.
-/// Takes all preferences as bindings so its body is not invalidated by unrelated property changes.
-private struct PreferencesContentView: View {
-
-    // MARK: - Bindings from UserPreferences
-    @Binding var displayPosition: DisplayPosition
-    @Binding var windowSize: WindowSize
-    @Binding var showInMenuBar: Bool
-    @Binding var showCapsLockIndicator: Bool
-    @Binding var bypassClick: Bool
-    @Binding var showDockIndicator: Bool
-    @Binding var playSoundOnSwitch: Bool
-    @Binding var selectedSoundEffect: SoundEffect
-    @Binding var soundVolume: Double
-    @Binding var opacity: Double
-    @Binding var animationStyle: AnimationStyle
-    @Binding var animationDuration: Double
-    @Binding var displayDuration: Double
-    @Binding var resetAnimationOnChange: Bool
-    @Binding var showShortcuts: Bool
-    let onReset: () -> Void
-    let soundManager: SoundManager
-
-    @State private var selectedPane: PreferencePane = .general
-
-    // MARK: - Views
     var body: some View {
-        TabView(selection: $selectedPane) {
-            ForEach(PreferencePane.availableCases) { pane in
-                paneContent(for: pane)
-                    .tabItem {
-                        Label(pane.rawValue, systemImage: pane.icon)
-                    }
-                    .tag(pane)
+        VStack(spacing: 0) {
+            Picker("Preferences", selection: $selectedPane) {
+                ForEach(PreferencePane.availableCases) { pane in
+                    Label(pane.rawValue, systemImage: pane.icon)
+                        .labelStyle(.titleAndIcon)
+                        .tag(pane)
+                }
             }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .fixedSize()
+            .accessibilityIdentifier("preferencesTabs")
+            .padding(.vertical, 13)
+            Divider()
+            paneContent(for: selectedPane)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.primary.opacity(0.035))
         }
-        .padding(.top, 8)
-        .frame(width: 817, height: 505)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .frame(minWidth: Self.minimumSize.width, idealWidth: Self.defaultSize.width,
+               minHeight: Self.minimumSize.height, idealHeight: Self.defaultSize.height)
+        .onAppear { images.loadLayouts() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { event in
+            guard let window = event.object as? NSWindow,
+                  window.windowController is PreferencesWindowController else { return }
+            images.loadLayouts()
+        }
     }
 
     @ViewBuilder
     private func paneContent(for pane: PreferencePane) -> some View {
         switch pane {
         case .general:
-            GeneralPreferencesPane(
-                displayPosition: $displayPosition,
-                windowSize: $windowSize,
-                showInMenuBar: $showInMenuBar,
-                showCapsLockIndicator: $showCapsLockIndicator,
-                bypassClick: $bypassClick,
-                showDockIndicator: $showDockIndicator,
-                playSoundOnSwitch: $playSoundOnSwitch,
-                selectedSoundEffect: $selectedSoundEffect,
-                soundVolume: $soundVolume,
-                onReset: onReset,
-                soundManager: soundManager
-            )
-
+            IndicatorSettings(preferences: preferences, images: images) {
+                GeneralPreferencesPane(preferences: preferences, soundManager: soundManager)
+            }
         case .appearance:
-            AppearancePreferencesPane(
-                opacity: $opacity,
-                animationStyle: $animationStyle,
-                animationDuration: $animationDuration,
-                displayDuration: $displayDuration,
-                resetAnimationOnChange: $resetAnimationOnChange
-            )
-
+            IndicatorSettings(preferences: preferences, images: images) {
+                AppearancePreferencesPane(preferences: preferences)
+            }
         case .customImages:
-            CustomImagesPreferencesPane()
+            CustomImagesPreferencesPane(viewModel: images)
 
         case .shortcuts:
             #if FEATURE_SHORTCUTS
-            ShortcutsPreferencesPane(showShortcuts: $showShortcuts)
+            ShortcutsPreferencesPane(showShortcuts: Binding(
+                get: { preferences.showShortcuts },
+                set: { preferences.showShortcuts = $0 }
+            ))
             #else
             EmptyView()
             #endif

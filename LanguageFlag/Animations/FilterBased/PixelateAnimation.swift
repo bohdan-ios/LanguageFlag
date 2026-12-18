@@ -4,7 +4,7 @@ import Cocoa
 class PixelateAnimation: BaseWindowAnimation, WindowAnimation {
 
     // MARK: - WindowAnimation
-    func animateIn(window: NSWindow, duration: TimeInterval, completion: (() -> Void)?) {
+    func animateIn(window: AnimationTarget, duration: TimeInterval, completion: (() -> Void)?) {
         setupWindow(window)
         
         guard
@@ -42,7 +42,7 @@ class PixelateAnimation: BaseWindowAnimation, WindowAnimation {
         animateAlpha(contentView: contentView, from: 0.0, to: 1.0, duration: duration)
     }
     
-    func animateOut(window: NSWindow, duration: TimeInterval, completion: (() -> Void)?) {
+    func animateOut(window: AnimationTarget, duration: TimeInterval, completion: (() -> Void)?) {
         guard
             let layer = prepareLayer(from: window),
             let contentView = window.contentView

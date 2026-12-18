@@ -4,7 +4,7 @@ import Cocoa
 class DigitalMaterializeAnimation: BaseWindowAnimation, WindowAnimation {
 
     // MARK: - WindowAnimation
-    func animateIn(window: NSWindow, duration: TimeInterval, completion: (() -> Void)?) {
+    func animateIn(window: AnimationTarget, duration: TimeInterval, completion: (() -> Void)?) {
         setupWindow(window)
         
         guard
@@ -62,7 +62,7 @@ class DigitalMaterializeAnimation: BaseWindowAnimation, WindowAnimation {
         CATransaction.commit()
     }
     
-    func animateOut(window: NSWindow, duration: TimeInterval, completion: (() -> Void)?) {
+    func animateOut(window: AnimationTarget, duration: TimeInterval, completion: (() -> Void)?) {
         guard
             let layer = prepareLayer(from: window),
             window.contentView != nil

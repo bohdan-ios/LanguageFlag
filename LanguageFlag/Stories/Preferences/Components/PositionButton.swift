@@ -1,69 +1,29 @@
 import SwiftUI
 
-/// Individual position cell button in the position picker grid
 struct PositionButton: View {
+    let position: DisplayPosition
+    let selected: Bool
+    let action: () -> Void
 
-    // MARK: - Variables
-    @Binding private var selectedPosition: DisplayPosition
-    @Binding private var isDragging: Bool
+    @State private var hovering = false
 
-    @State private var isHovered = false
-
-    private let position: DisplayPosition
-    private let width: CGFloat
-    private let height: CGFloat
-
-    private var isSelected: Bool {
-        selectedPosition == position
-    }
-    
-    // MARK: - Init
-    init(
-        position: DisplayPosition,
-        selectedPosition: Binding<DisplayPosition>,
-        isDragging: Binding<Bool>,
-        width: CGFloat,
-        height: CGFloat
-    ) {
-        self.position = position
-        self._selectedPosition = selectedPosition
-        self._isDragging = isDragging
-        self.width = width
-        self.height = height
-    }
-
-    // MARK: - Views
     var body: some View {
-        content
-    }
-    
-    private var content: some View {
-        ZStack {
-            cellBackground
-
-            if isSelected {
-                selectionIndicator
-            }
+        Button(action: action) {
+            Circle()
+                .fill(.white.opacity(hovering ? 1 : 0.82))
+                .frame(width: 8, height: 8)
+                .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+                .overlay(Circle().stroke(.white.opacity(hovering ? 0.9 : 0.38)).padding(-4))
+                .scaleEffect(hovering ? 1.25 : 1)
+                .opacity(selected ? 0 : 1)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
         }
-        .frame(width: width, height: height)
-        .contentShape(Rectangle())
-        .onHover { hovering in
-            isHovered = hovering
-            if isDragging && hovering {
-                selectedPosition = position
-            }
-        }
-    }
-    
-    private var cellBackground: some View {
-        RoundedRectangle(cornerRadius: 4)
-            .fill(isSelected ? Color.accentColor.opacity(0.25) : (isHovered && !isDragging ? Color.gray.opacity(0.2) : Color.clear))
-    }
-    
-    private var selectionIndicator: some View {
-        RoundedRectangle(cornerRadius: 2)
-            .fill(Color.accentColor)
-            .frame(width: width * 0.4, height: height * 0.5)
-            .shadow(color: Color.accentColor.opacity(0.3), radius: 2, x: 0, y: 1)
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(position.description)
+        .accessibilityLabel(position.description)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("position_\(position.rawValue)")
     }
 }

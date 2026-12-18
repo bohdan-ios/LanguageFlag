@@ -10,7 +10,7 @@ class BaseWindowAnimation {
     /// Ensures layer-backing is enabled
     /// - Parameter window: The window whose layer to prepare
     /// - Returns: The prepared CALayer, or nil if preparation fails
-    func prepareLayer(from window: NSWindow) -> CALayer? {
+    func prepareLayer(from window: AnimationTarget) -> CALayer? {
         guard let contentView = window.contentView else { return nil }
 
         contentView.wantsLayer = true
@@ -22,7 +22,7 @@ class BaseWindowAnimation {
     /// Sets up the window for animation by ordering it to front and ensuring visibility
     /// Also performs deep cleanup of previous animation states
     /// - Parameter window: The window to set up
-    func setupWindow(_ window: NSWindow) {
+    func setupWindow(_ window: AnimationTarget) {
         // Deep Cleanup of previous state
         if
             let contentView = window.contentView,
@@ -48,8 +48,7 @@ class BaseWindowAnimation {
             layer.position = CGPoint(x: layer.bounds.midX, y: layer.bounds.midY)
         }
         
-        window.orderFrontRegardless()
-        window.alphaValue = CGFloat(UserPreferences.shared.opacity)
+        window.presentForAnimation()
     }
     
     // MARK: - Filter Application

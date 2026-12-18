@@ -4,7 +4,7 @@ import Cocoa
 class FadeAnimation: BaseWindowAnimation, WindowAnimation {
 
     // MARK: - WindowAnimation
-    func animateIn(window: NSWindow, duration: TimeInterval, completion: (() -> Void)?) {
+    func animateIn(window: AnimationTarget, duration: TimeInterval, completion: (() -> Void)?) {
         setupWindow(window)
         
         guard let contentView = window.contentView else {
@@ -23,7 +23,7 @@ class FadeAnimation: BaseWindowAnimation, WindowAnimation {
         completion?()
     }
     
-    func animateOut(window: NSWindow, duration: TimeInterval, completion: (() -> Void)?) {
+    func animateOut(window: AnimationTarget, duration: TimeInterval, completion: (() -> Void)?) {
         guard let contentView = window.contentView else {
             completion?()
             return

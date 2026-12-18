@@ -21,17 +21,6 @@ class ScreenManager {
         NotificationCenter.default.removeObserver(self)
         cancellables.removeAll()
     }
-
-    // MARK: - Public Methods
-    /// Shows a preview of the language indicator with current settings
-    func showPreview() {
-        ensureWindowControllersForAllScreens()
-
-        // Trigger the window display on all screens
-        for controller in windowControllers.values {
-            controller.showPreview()
-        }
-    }
 }
 
 // MARK: - Private
@@ -153,19 +142,6 @@ extension ScreenManager {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateAllWindowFrames() }
             .store(in: &cancellables)
-
-        // Preview-triggering changes (replaces preferencesPreviewRequested NotificationCenter)
-        Publishers.MergeMany([
-            preferences.$displayDuration.dropFirst().map { _ in () }.eraseToAnyPublisher(),
-            preferences.$displayPosition.dropFirst().map { _ in () }.eraseToAnyPublisher(),
-            preferences.$windowSize.dropFirst().map { _ in () }.eraseToAnyPublisher(),
-            preferences.$opacity.dropFirst().map { _ in () }.eraseToAnyPublisher(),
-            preferences.$animationStyle.dropFirst().map { _ in () }.eraseToAnyPublisher(),
-            preferences.$animationDuration.dropFirst().map { _ in () }.eraseToAnyPublisher()
-        ])
-        .debounce(for: .milliseconds(50), scheduler: DispatchQueue.main)
-        .sink { [weak self] in self?.showPreview() }
-        .store(in: &cancellables)
     }
 
     /// Updates all window frames simultaneously

@@ -1,178 +1,104 @@
-import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
-// MARK: - View
-
-/// Preferences pane for uploading custom flag images per keyboard layout.
 struct CustomImagesPreferencesPane: View {
-
-    @StateObject private var viewModel = CustomImagesViewModel()
+    @ObservedObject var viewModel: CustomImagesViewModel
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                header
-                    .padding([.horizontal, .top])
-                    .padding(.bottom, 12)
-
-                Divider()
-
-                if viewModel.isLoading {
-                    loadingPlaceholder
-                } else if viewModel.layouts.isEmpty {
-                    emptyPlaceholder
-                } else {
-                    layoutList
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Keyboard layouts").font(.title3.weight(.semibold))
+                    Text("Choose an image or drop a file onto a layout to replace its flag.")
+                        .foregroundStyle(.secondary)
                 }
-            }
-        }
-        .onAppear(perform: viewModel.loadLayouts)
-    }
-
-    // MARK: - Subviews
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Custom Images")
-                .font(.headline)
-            Text("Replace the default flag for any active keyboard layout with your own image.")
-                .font(.caption)
-                .foregroundColor(.secondary)
-        }
-    }
-
-    private var loadingPlaceholder: some View {
-        HStack {
-            Spacer()
-            ProgressView()
-                .padding()
-            Spacer()
-        }
-    }
-
-    private var emptyPlaceholder: some View {
-        HStack {
-            Spacer()
-            Text("No active keyboard layouts found.")
-                .foregroundColor(.secondary)
-                .padding()
-            Spacer()
-        }
-    }
-
-    private var layoutList: some View {
-        VStack(spacing: 0) {
-            ForEach(viewModel.layouts) { entry in
-                LayoutImageRow(
-                    entry: entry,
-                    onUpload: { viewModel.upload(layoutID: entry.id, layoutName: entry.name) },
-                    onReset: { viewModel.reset(layoutID: entry.id) }
-                )
-                Divider()
-                    .padding(.leading, 60)
-            }
-        }
-    }
-}
-
-// MARK: - LayoutImageRow
-
-private struct LayoutImageRow: View {
-
-    let entry: CustomImagesViewModel.LayoutEntry
-    let onUpload: () -> Void
-    let onReset: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            flagPreview
-            nameStack
-            Spacer()
-            actionButtons
-        }
-        .padding(.horizontal)
-        .padding(.vertical, 10)
-    }
-
-    private var flagPreview: some View {
-        ZStack(alignment: .topTrailing) {
-            Group {
-                if let image = entry.image {
-                    Image(nsImage: image)
-                        .resizable()
-                        .scaledToFill()
+                if viewModel.layouts.isEmpty {
+                    if viewModel.isLoading {
+                        ProgressView().frame(maxWidth: .infinity).padding()
+                    } else {
+                        Text("Add a keyboard input source in macOS to customize its image.")
+                            .foregroundStyle(.secondary)
+                    }
                 } else {
-                    ZStack {
-                        Color(NSColor.separatorColor).opacity(0.3)
-                        Image(systemName: "photo")
-                            .foregroundColor(.secondary)
-                            .font(.system(size: 16))
+                    LazyVStack(spacing: 0) {
+                        ForEach(viewModel.layouts) { entry in
+                            LayoutImageRow(entry: entry, viewModel: viewModel)
+                            if entry.id != viewModel.layouts.last?.id {
+                                Divider().padding(.leading, 84)
+                            }
+                        }
+                    }
+                    .background(Color(nsColor: .controlBackgroundColor).opacity(0.72))
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(.primary.opacity(0.08))
                     }
                 }
             }
-            .frame(width: 44, height: 44)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .stroke(Color(NSColor.separatorColor), lineWidth: 0.5)
-            )
-
-            if entry.hasCustom {
-                customBadge
-            }
+            .frame(maxWidth: 670, alignment: .leading)
+            .padding(28)
+            .frame(maxWidth: .infinity)
         }
-    }
-
-    private var customBadge: some View {
-        Image(systemName: "checkmark.circle.fill")
-            .font(.system(size: 13))
-            .foregroundColor(.accentColor)
-            .background(
-                Circle()
-                    .fill(Color(NSColor.windowBackgroundColor))
-                    .padding(-1)
-            )
-            .offset(x: 4, y: -4)
-    }
-
-    private var nameStack: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(entry.name)
-                .font(.system(size: 13, weight: .medium))
-
-            #if DEBUG
-            Text(entry.id)
-                .font(.system(size: 10))
-                .foregroundColor(.secondary)
-                .lineLimit(1)
-            #endif
-        }
-    }
-
-    private var actionButtons: some View {
-        HStack(spacing: 8) {
-            if entry.hasCustom {
-                Button("Reset") { onReset() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .foregroundColor(.red)
-                    .help("Remove custom image and restore the default flag")
-            }
-
-            Button("Upload Image") { onUpload() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .help("Upload a custom image for this layout")
+        .alert("Couldn’t update the image", isPresented: Binding(
+            get: { viewModel.imageError != nil },
+            set: { if !$0 { viewModel.imageError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(viewModel.imageError ?? "")
         }
     }
 }
 
-// MARK: - Preview
+private struct LayoutImageRow: View {
+    let entry: CustomImagesViewModel.LayoutEntry
+    let viewModel: CustomImagesViewModel
+    @State private var targeted = false
 
-struct CustomImagesPreferencesPane_Previews: PreviewProvider {
+    var body: some View {
+        HStack(spacing: 16) {
+            Group {
+                if let image = entry.image {
+                    Image(nsImage: image).resizable().scaledToFit()
+                } else {
+                    Image(systemName: "keyboard").font(.title).foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 52, height: 36)
+            .accessibilityHidden(true)
 
-    static var previews: some View {
-        CustomImagesPreferencesPane()
-            .frame(width: 650, height: 505)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(entry.name).fontWeight(.medium)
+                Text(entry.hasCustom ? "Custom image" : "Default")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if entry.hasCustom {
+                Button("Restore Default") { viewModel.reset(layoutID: entry.id) }
+                    .buttonStyle(.link)
+                    .accessibilityLabel("Restore default image for \(entry.name)")
+            }
+            Button(entry.hasCustom ? "Change Image…" : "Choose Image…") {
+                viewModel.upload(layoutID: entry.id, layoutName: entry.name)
+            }
+            .accessibilityLabel("Choose image for \(entry.name)")
+        }
+        .padding(16)
+        .contentShape(Rectangle())
+        .background(Color.accentColor.opacity(targeted ? 0.14 : 0))
+        .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
+            guard let file = providers.first else { return false }
+            file.loadObject(ofClass: NSURL.self) { object, _ in
+                DispatchQueue.main.async {
+                    guard let url = object as? URL else {
+                        viewModel.imageError = "Choose an image file from your Mac."
+                        return
+                    }
+                    viewModel.save(url: url, layoutID: entry.id)
+                }
+            }
+            return true
+        }
     }
 }

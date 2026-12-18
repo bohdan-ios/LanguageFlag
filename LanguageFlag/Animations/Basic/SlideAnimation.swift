@@ -7,7 +7,7 @@ class SlideAnimation: BaseWindowAnimation, WindowAnimation {
     var forcedDirection: SlideDirection?
     var forcedMaxDistance: CGFloat?
     
-    func animateIn(window: NSWindow, duration: TimeInterval, completion: (() -> Void)?) {
+    func animateIn(window: AnimationTarget, duration: TimeInterval, completion: (() -> Void)?) {
         setupWindow(window)
         
         let currentFrame = window.frame
@@ -27,18 +27,18 @@ class SlideAnimation: BaseWindowAnimation, WindowAnimation {
             startFrame.origin.x += maxDistance // Start Right, Move Left
         }
         
-        window.setFrame(startFrame, display: false, animate: false)
-        window.alphaValue = 0
+        window.move(to: startFrame, animated: false)
+        window.setVisible(false, animated: false)
 
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = duration
             context.timingFunction = AnimationTiming.easeOut
-            window.animator().setFrame(currentFrame, display: true)
-            window.animator().alphaValue = CGFloat(UserPreferences.shared.opacity)
+            window.move(to: currentFrame, animated: true)
+            window.setVisible(true, animated: true)
         }, completionHandler: completion)
     }
     
-    func animateOut(window: NSWindow, duration: TimeInterval, completion: (() -> Void)?) {
+    func animateOut(window: AnimationTarget, duration: TimeInterval, completion: (() -> Void)?) {
         let currentFrame = window.frame
         let direction = forcedDirection ?? determineSlideDirection(for: window)
         let maxDistance = forcedMaxDistance ?? calculateMaxDistance(for: direction, frame: currentFrame)
@@ -59,33 +59,18 @@ class SlideAnimation: BaseWindowAnimation, WindowAnimation {
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = duration
             context.timingFunction = AnimationTiming.easeIn
-            window.animator().setFrame(endFrame, display: true)
-            window.animator().alphaValue = 0
+            window.move(to: endFrame, animated: true)
+            window.setVisible(false, animated: true)
         }, completionHandler: completion)
     }
     
     // MARK: - Helper Methods
     
-    private func determineSlideDirection(for window: NSWindow) -> SlideDirection {
-        guard let screen = window.screen else { return .down }
-        
-        let windowFrame = window.frame
-        let screenFrame = screen.visibleFrame
-        
-        // Calculate distances to each edge (matching Controller logic)
-        let distanceToTop = screenFrame.maxY - windowFrame.maxY
-        let distanceToBottom = windowFrame.minY - screenFrame.minY
-        let distanceToLeft = windowFrame.minX - screenFrame.minX
-        let distanceToRight = screenFrame.maxX - windowFrame.maxX
-        
-        let minDistance = min(distanceToTop, distanceToBottom, distanceToLeft, distanceToRight)
-        
-        if minDistance == distanceToTop { return .up }
-        if minDistance == distanceToBottom { return .down }
-        if minDistance == distanceToLeft { return .left }
-        return .right
+    private func determineSlideDirection(for window: AnimationTarget) -> SlideDirection {
+        guard let screen = window.animationBounds else { return .down }
+        return WindowPositionCalculator().slideDirection(for: window.frame, in: screen)
     }
-    
+
     private func calculateMaxDistance(for direction: SlideDirection, frame: CGRect) -> CGFloat {
         switch direction {
         case .up, .down:

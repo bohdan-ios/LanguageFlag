@@ -4,7 +4,7 @@ import Cocoa
 class ScaleAnimation: BaseWindowAnimation, WindowAnimation {
 
     // MARK: - WindowAnimation
-    func animateIn(window: NSWindow, duration: TimeInterval, completion: (() -> Void)?) {
+    func animateIn(window: AnimationTarget, duration: TimeInterval, completion: (() -> Void)?) {
         guard let layer = prepareLayer(from: window) else {
             completion?()
             return
@@ -12,7 +12,7 @@ class ScaleAnimation: BaseWindowAnimation, WindowAnimation {
         setupWindow(window)
 
         // Hide window initially so we can fade it in
-        window.alphaValue = 0
+        window.setVisible(false, animated: false)
 
         let oldAnchor = layer.anchorPoint
         let oldPosition = layer.position
@@ -39,11 +39,11 @@ class ScaleAnimation: BaseWindowAnimation, WindowAnimation {
         NSAnimationContext.runAnimationGroup { context in
             context.duration = duration
             context.timingFunction = AnimationTiming.easeOut
-            window.animator().alphaValue = CGFloat(UserPreferences.shared.opacity)
+            window.setVisible(true, animated: true)
         }
     }
 
-    func animateOut(window: NSWindow, duration: TimeInterval, completion: (() -> Void)?) {
+    func animateOut(window: AnimationTarget, duration: TimeInterval, completion: (() -> Void)?) {
         guard let layer = window.contentView?.layer else {
             completion?()
             return
@@ -75,7 +75,7 @@ class ScaleAnimation: BaseWindowAnimation, WindowAnimation {
         NSAnimationContext.runAnimationGroup { context in
             context.duration = duration
             context.timingFunction = AnimationTiming.easeIn
-            window.animator().alphaValue = 0
+            window.setVisible(false, animated: true)
         }
     }
 }
