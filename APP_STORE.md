@@ -1,6 +1,14 @@
 # LanguageFlag on the Mac App Store
 
-## Store listing draft · English (U.S.)
+## macOS 1.5 (1)
+
+Submitted December 17, 2026 with manual release after approval. [View submission in App Store Connect](https://appstoreconnect.apple.com/apps/6446067035/distribution/reviewsubmissions/details/73263baf-b2b1-4c32-9f11-32b621652dd6).
+
+The three 2560 × 1600 RGB screenshots in `AppStore/Screenshots/en-US/` use the native preferences views with example input sources. The General screenshot also shows the Ukrainian layout indicator.
+
+Xcode accepted the upload with a missing dSYM warning for the prebuilt LaunchAtLoginHelper. Crash symbolication may be incomplete for that helper.
+
+## Store listing · English (U.S.)
 
 | App Store Connect field | Suggested value |
 | --- | --- |
@@ -9,11 +17,11 @@
 | Subtitle | Keyboard layout indicator |
 | Category | Utilities |
 | Bundle ID | `com.localmaster.languageflag` |
-| SKU for a new record | `languageflag-macos` |
+| SKU | `localmaster.languageflag` |
 | Privacy Policy URL | https://bohdanios.com/languageflag/privacy/ |
 | Support URL | https://bohdanios.com/languageflag/support/ |
 | Marketing URL | https://languageflag.bohdanios.com/ |
-| Keywords | keyboard,layout,input,source,language,switcher,flag,menu bar,caps lock,multilingual,typing |
+| Keywords | keyboard,layout,input,source,switcher,flag,menu bar,caps lock,multilingual,typing,indicator |
 | License agreement | Apple Standard EULA |
 
 ### Description
@@ -36,7 +44,7 @@ Enable two input sources in macOS Keyboard settings, such as U.S. and Ukrainian.
 
 The app observes input source changes and checks modifier state for Caps Lock. It does not record typed text. Launch at login is optional.
 
-## Release checklist
+## Checklist for future releases
 
 1. Check [Apple Developer membership](https://developer.apple.com/account/) and any pending agreements. Confirm the existing bundle ID is available to the intended team. Reuse the existing App Store Connect record if there is one. Otherwise register the explicit ID and [create a macOS record](https://appstoreconnect.apple.com/apps).
 2. Add the Apple Account in Xcode settings. On the LanguageFlag application target, choose the paid team under Signing & Capabilities and enable automatic signing. Check Release for any remaining explicit local signing identity overrides. Keep App Sandbox enabled. Use a separate Mac App Store distribution path from the GitHub and Homebrew ZIP workflow in DEPLOY.md.
