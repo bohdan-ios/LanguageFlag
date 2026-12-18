@@ -1,10 +1,10 @@
 import Foundation
 import Carbon
-import Combine
 
 class NotificationManager {
 
     private let capsLockManager: CapsLockManager
+    private var lastLayoutID: String?
 
     // MARK: - Init
     init(capsLockManager: CapsLockManager) {
@@ -31,9 +31,14 @@ extension NotificationManager {
     @objc
     private func handleInputSourceChange() {
         let currentLayout = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
+        // macOS can post several notifications for one input source change.
+        // Do not replay the sound and indicator on every display for duplicates.
+        let id = currentLayout.id
+        guard id.isEmpty || id != lastLayoutID else { return }
+        lastLayoutID = id
         let isCapsLockOn = capsLockManager.stateForLayoutChange()
         let model = KeyboardLayoutNotification(keyboardLayout: currentLayout.name,
-                                               keyboardLayoutID: currentLayout.id,
+                                               keyboardLayoutID: id,
                                                isCapsLockEnabled: isCapsLockOn,
                                                iconRef: currentLayout.iconRef)
         NotificationCenter.default.post(name: .keyboardLayoutChanged, object: model)

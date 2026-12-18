@@ -35,12 +35,18 @@ final class LayoutImageContainer {
     /// Checks the user's custom image store before bundled assets.
     func getImage(forID layoutID: String,
                   name: String) -> NSImage? {
-        CustomLayoutImageStore.shared.image(forID: layoutID)
+        // Share the original across the menu bar and all displays. A cache
+        // hit also avoids looking for a custom file on disk on every switch.
+        let key = "source:" + (layoutID.isEmpty ? name : layoutID)
+        if let image = imageCache.cachedImage(for: key) { return image }
+        let image = CustomLayoutImageStore.shared.image(forID: layoutID)
             ?? getImage(for: layoutID)
             ?? getImage(for: name)
+        if let image { imageCache.cache(image, for: key) }
+        return image
     }
 
-    /// Clears the rendered-image cache. Call after any custom image is saved or deleted.
+    /// Clear both source and rendered images after saving or deleting a custom image.
     func clearCachedImages() {
         imageCache.clearAll()
     }

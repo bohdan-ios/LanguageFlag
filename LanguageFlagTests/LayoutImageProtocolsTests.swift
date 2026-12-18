@@ -50,6 +50,24 @@ struct LayoutImageProtocolsTests {
     
     @Suite("NSCache Image Caching")
     struct ImageCachingTests {
+
+        @Test("Layout changes share the original flag until the custom image cache is reset")
+        @MainActor
+        func sourceCache() throws {
+            let image = NSImage(size: NSSize(width: 20, height: 20))
+            let asset = UUID().uuidString
+            try #require(image.setName("Flags/" + asset))
+            let provider = MockLayoutMappingProvider()
+            let id = "test.layout." + asset
+            provider.addMapping(layout: id, imageName: asset)
+            let cache = MockImageCache()
+            let container = LayoutImageContainer(mappingProvider: provider, imageCache: cache)
+            #expect(container.getImage(forID: id, name: "U.S.") === image)
+            #expect(container.getImage(forID: id, name: "US") === image)
+            #expect(cache.cacheCallCount == 1)
+            container.clearCachedImages()
+            #expect(cache.storage.isEmpty)
+        }
         
         @Test("Cache and retrieve image")
         func testCacheAndRetrieve() async throws {
