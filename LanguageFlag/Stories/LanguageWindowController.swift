@@ -150,7 +150,7 @@ private extension LanguageWindowController {
     }
 
     func scheduleHide() {
-        let nanoseconds = UInt64(preferences.displayDuration * 1_000_000_000)
+        let nanoseconds = UInt64(preferences.indicatorHideDelay * 1_000_000_000)
         let animationNanoseconds = UInt64((preferences.animationDuration + 0.1) * 1_000_000_000)
 
         hideTask = Task { [weak self] in

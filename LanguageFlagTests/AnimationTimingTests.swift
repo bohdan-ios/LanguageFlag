@@ -1,3 +1,4 @@
+import AppKit
 import Testing
 import QuartzCore
 @testable import LanguageFlag
@@ -15,9 +16,76 @@ struct AnimationTimingTests {
         #expect(abs(angles[angles.count - 2]) < 0.001)
         #expect(angles[40] > 0 && angles[80] < 0)
         #expect(abs(angles[40]) > abs(angles[80]))
+        #expect(angles[40] > 35 * .pi / 180)
+        #expect(angles[80] < -15 * .pi / 180)
         let steps = zip(angles.dropFirst(), angles).map { $0 - $1 }
         let jumps = zip(steps.dropFirst(), steps).map { abs($0 - $1) }
         #expect(jumps.allSatisfy { $0 < 0.012 })
+    }
+
+    private final class Target: AnimationTarget {
+        let contentView: NSView?
+        let frame = CGRect(x: 0, y: 0, width: 250, height: 155)
+        var animationBounds: NSRect? { frame }
+        var presentations = 0
+        init(_ view: NSView) { contentView = view }
+        func presentForAnimation() { presentations += 1 }
+        func setVisible(_ visible: Bool, animated: Bool) {}
+        func move(to frame: NSRect, animated: Bool) {}
+    }
+
+    @MainActor
+    @Test("A second flag keeps the original swing, then rocks without fading after it settles")
+    func swingWhileVisible() throws {
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 250, height: 155))
+        let target = Target(view)
+        let effect = SwingAnimation()
+        effect.animateIn(window: target, duration: 0.9, completion: nil)
+        let layer = try #require(view.layer)
+        effect.acknowledgeChange(window: target, duration: 0.9)
+        let original = try #require(layer.animation(forKey: SwingAnimation.key) as? CAAnimationGroup)
+        #expect(original.duration == 0.9)
+        #expect(original.animations?.count == 2)
+        let movement = try #require(original.animations?.first as? CAKeyframeAnimation)
+        let frames = try #require(movement.values as? [NSValue])
+        #expect(frames.count == SwingAnimation.entranceAngles.count)
+        #expect(frames[40].caTransform3DValue.m34 != 0)
+
+        layer.removeAllAnimations()
+        effect.acknowledgeChange(window: target, duration: 0.9)
+        let rock = try #require(layer.animation(forKey: SwingAnimation.key) as? CAAnimationGroup)
+        #expect(rock.animations?.count == 1)
+        #expect(rock.duration < original.duration)
+        #expect(layer.opacity == 1)
+        #expect(target.presentations == 1)
+    }
+
+    @MainActor
+    @Test("A switch during dismissal returns to the visible pose without a full entrance")
+    func returnFromSwingExit() throws {
+        let target = Target(NSView(frame: NSRect(x: 0, y: 0, width: 250, height: 155)))
+        let effect = SwingAnimation()
+        effect.animateOut(window: target, duration: 0.9, completion: nil)
+        let layer = try #require(target.contentView?.layer)
+        #expect(layer.opacity == 0)
+        effect.animateIn(window: target, duration: 0.9, completion: nil)
+        let reversal = try #require(layer.animation(forKey: SwingAnimation.key) as? CAAnimationGroup)
+        #expect(reversal.duration <= 0.32)
+        let turn = try #require(reversal.animations?.first as? CABasicAnimation)
+        let destination = try #require(turn.toValue as? NSValue)
+        #expect(CATransform3DIsIdentity(destination.caTransform3DValue))
+        #expect(layer.opacity == 1)
+    }
+
+    @Test("A short visibility setting cannot cut off the Swing entrance")
+    func shortDisplayTime() {
+        let preferences = UserPreferences(defaults: MockUserDefaults())
+        preferences.displayDuration = 0.5
+        preferences.animationDuration = 1
+        preferences.animationStyle = .swing
+        #expect(preferences.indicatorHideDelay > preferences.animationDuration)
+        preferences.animationStyle = .fade
+        #expect(preferences.indicatorHideDelay == preferences.displayDuration)
     }
 
     @Test("Rapid layout and lock changes share one entrance until the animation finishes")
