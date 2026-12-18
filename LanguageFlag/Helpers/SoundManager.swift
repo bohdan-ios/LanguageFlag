@@ -45,9 +45,9 @@ private extension SoundManager {
     }
 
     func play(_ effect: SoundEffect) {
-        // Copy the cached sound so it can be played even if already playing
-        guard let sound = cache[effect]?.copy() as? NSSound else { return }
-
+        // Reuse the loaded sound. Only overlapping switches need another voice.
+        guard let cached = cache[effect] else { return }
+        let sound = cached.isPlaying ? (cached.copy() as? NSSound ?? cached) : cached
         sound.volume = Float(preferences.soundVolume)
         sound.play()
     }

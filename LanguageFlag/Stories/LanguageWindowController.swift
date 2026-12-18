@@ -174,7 +174,7 @@ private extension LanguageWindowController {
                 return
             }
 
-            window?.orderOut(nil)
+            if let window, window.isVisible { window.orderOut(nil) }
         }
     }
 }

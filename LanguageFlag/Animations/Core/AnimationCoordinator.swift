@@ -61,7 +61,9 @@ final class AnimationCoordinator {
                 position: preferences.displayPosition,
                 size: preferences.windowSize
             )
-            window.setFrame(targetFrame, display: false, animate: false)
+            if window.frame != targetFrame {
+                window.setFrame(targetFrame, display: false, animate: false)
+            }
         }
 
         // Dispatch to appropriate animation
@@ -100,7 +102,9 @@ final class AnimationCoordinator {
                 position: self.preferences.displayPosition,
                 size: self.preferences.windowSize
             )
-            window.setFrame(targetFrame, display: false, animate: false)
+            if window.frame != targetFrame {
+                window.setFrame(targetFrame, display: false, animate: false)
+            }
             window.orderOut(nil)
             completion?()
         } : completion
