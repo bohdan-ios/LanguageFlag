@@ -12,20 +12,13 @@ struct LayoutImageProtocolsTests {
     @Suite("JSON Layout Mapping")
     struct JSONLayoutMappingTests {
         
-        @Test("Load valid layout mapping")
-        func testLoadValidMapping() async throws {
-            // This test assumes Layout.json exists in the test bundle
+        @Test("Load the U.S. flag using its input source ID")
+        func testLoadValidMapping() throws {
             let provider = JSONLayoutMappingProvider()
-            
-            // Test with a common layout that should exist
-            do {
-                let imageName = try provider.imageName(for: "U.S.")
-                #expect(!imageName.isEmpty, "Image name should not be empty for valid layout")
-            } catch {
-                Issue.record("Failed to load valid layout mapping: \(error)")
-            }
+            let imageName = try provider.imageName(for: "com.apple.keylayout.US")
+            #expect(imageName == "263-us")
         }
-        
+
         @Test("Throw error for unknown layout")
         func testUnknownLayoutThrowsError() async throws {
             let provider = JSONLayoutMappingProvider()

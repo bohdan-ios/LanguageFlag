@@ -85,7 +85,7 @@ final class MockImageCache: ImageCaching {
         return storage[key]
     }
     
-    func clear() {
+    func clearAll() {
         storage.removeAll()
         cacheCallCount = 0
         retrieveCallCount = 0

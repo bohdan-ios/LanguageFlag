@@ -11,6 +11,7 @@ struct KeyboardLayoutNotificationTests {
     func testInitWithLayout() {
         let notification = KeyboardLayoutNotification(
             keyboardLayout: "US",
+            keyboardLayoutID: "test.layout",
             isCapsLockEnabled: false,
             iconRef: nil
         )
@@ -21,6 +22,7 @@ struct KeyboardLayoutNotificationTests {
     func testCapsLockTrue() {
         let notification = KeyboardLayoutNotification(
             keyboardLayout: "French",
+            keyboardLayoutID: "test.layout",
             isCapsLockEnabled: true,
             iconRef: nil
         )
@@ -31,6 +33,7 @@ struct KeyboardLayoutNotificationTests {
     func testCapsLockFalse() {
         let notification = KeyboardLayoutNotification(
             keyboardLayout: "German",
+            keyboardLayoutID: "test.layout",
             isCapsLockEnabled: false,
             iconRef: nil
         )
@@ -41,6 +44,7 @@ struct KeyboardLayoutNotificationTests {
     func testIconRefNil() {
         let notification = KeyboardLayoutNotification(
             keyboardLayout: "US",
+            keyboardLayoutID: "test.layout",
             isCapsLockEnabled: false,
             iconRef: nil
         )
@@ -51,6 +55,7 @@ struct KeyboardLayoutNotificationTests {
     func testUnicodeLayoutName() {
         let notification = KeyboardLayoutNotification(
             keyboardLayout: "日本語",
+            keyboardLayoutID: "test.layout",
             isCapsLockEnabled: false,
             iconRef: nil
         )
@@ -61,6 +66,7 @@ struct KeyboardLayoutNotificationTests {
     func testEmptyLayoutName() {
         let notification = KeyboardLayoutNotification(
             keyboardLayout: "",
+            keyboardLayoutID: "",
             isCapsLockEnabled: false,
             iconRef: nil
         )
@@ -71,8 +77,10 @@ struct KeyboardLayoutNotificationTests {
 
     @Test("two notifications with same data are independent values")
     func testIndependentInstances() {
-        let n1 = KeyboardLayoutNotification(keyboardLayout: "US", isCapsLockEnabled: false, iconRef: nil)
-        let n2 = KeyboardLayoutNotification(keyboardLayout: "US", isCapsLockEnabled: true, iconRef: nil)
+        let n1 = KeyboardLayoutNotification(keyboardLayout: "US", keyboardLayoutID: "test.layout",
+                                            isCapsLockEnabled: false, iconRef: nil)
+        let n2 = KeyboardLayoutNotification(keyboardLayout: "US", keyboardLayoutID: "test.layout",
+                                            isCapsLockEnabled: true, iconRef: nil)
 
         #expect(n1.isCapsLockEnabled != n2.isCapsLockEnabled)
         #expect(n1.keyboardLayout == n2.keyboardLayout)
@@ -84,6 +92,7 @@ struct KeyboardLayoutNotificationTests {
         for layout in layouts {
             let notification = KeyboardLayoutNotification(
                 keyboardLayout: layout,
+                keyboardLayoutID: "test.layout",
                 isCapsLockEnabled: false,
                 iconRef: nil
             )
