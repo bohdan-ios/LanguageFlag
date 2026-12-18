@@ -1,12 +1,12 @@
 # LanguageFlag on the Mac App Store
 
-## macOS 1.5 (1)
+## macOS 1.5 (2)
 
-Submitted December 17, 2026 with manual release after approval. [View submission in App Store Connect](https://appstoreconnect.apple.com/apps/6446067035/distribution/reviewsubmissions/details/73263baf-b2b1-4c32-9f11-32b621652dd6).
+Archived December 18, 2026 as a replacement for build 1, which App Review rejected automatically because the unused `MaterialView` dependency referenced private Core Animation APIs. Build 2 removes that dependency and has been checked for `CABackdropLayer`, `CAFilter`, `_kCAFilterColorBrightness`, `_kCAFilterColorSaturate` and `_kCAFilterGaussianBlur`; none are present in the app or its login helper.
 
-The three 2560 × 1600 RGB screenshots in `AppStore/Screenshots/en-US/` use the native preferences views with example input sources. The General screenshot also shows the Ukrainian layout indicator.
+The four 2560 × 1600 RGB screenshots in `AppStore/Screenshots/en-US/` use the native preferences views and a real desktop example with English and Ukrainian input sources. The General screenshot also shows the Ukrainian layout indicator.
 
-Xcode accepted the upload with a missing dSYM warning for the prebuilt LaunchAtLoginHelper. Crash symbolication may be incomplete for that helper.
+The replacement archive is ready for validation and upload. The release remains configured for manual release after approval. [Open the previous review submission in App Store Connect](https://appstoreconnect.apple.com/apps/6446067035/distribution/reviewsubmissions/details/73263baf-b2b1-4c32-9f11-32b621652dd6).
 
 ## Store listing · English (U.S.)
 
