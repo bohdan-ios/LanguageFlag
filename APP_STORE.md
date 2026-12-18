@@ -1,12 +1,19 @@
 # LanguageFlag on the Mac App Store
 
-## macOS 1.5 (2)
+## macOS 1.6 (9)
 
-Archived December 18, 2026 as a replacement for build 1, which App Review rejected automatically because the unused `MaterialView` dependency referenced private Core Animation APIs. Build 2 removes that dependency and has been checked for `CABackdropLayer`, `CAFilter`, `_kCAFilterColorBrightness`, `_kCAFilterColorSaturate` and `_kCAFilterGaussianBlur`; none are present in the app or its login helper.
+[Submitted to App Review](https://appstoreconnect.apple.com/apps/6446067035/distribution/reviewsubmissions/details/9a34dd52-50a8-4c0e-9015-031a66915c08) on December 18, 2026, replacing 1.5 (2). App Store Connect showed **Waiting for Review** after submission. Release is manual after approval.
 
-The four 2560 × 1600 RGB screenshots in `AppStore/Screenshots/en-US/` use the native preferences views and a real desktop example with English and Ukrainian input sources. The General screenshot also shows the Ukrainian layout indicator.
+The universal archive includes a privacy manifest for local preferences (`CA92.1`) and elapsed time used for Caps Lock confirmation and animation timing (`35F9.1`). The app and login helper were checked for the five private API references reported for 1.5 (1). No references to `CABackdropLayer`, `CAFilter`, `_kCAFilterColorBrightness`, `_kCAFilterColorSaturate` or `_kCAFilterGaussianBlur` were found.
 
-The replacement archive is ready for validation and upload. The release remains configured for manual release after approval. [Open the previous review submission in App Store Connect](https://appstoreconnect.apple.com/apps/6446067035/distribution/reviewsubmissions/details/73263baf-b2b1-4c32-9f11-32b621652dd6).
+Xcode reported that the prebuilt LaunchAtLoginHelper was missing its dSYM. App Store Connect processed the build and accepted it for review. Crash reports for the helper may lack symbol names.
+
+The four 2560 × 1600 RGB screenshots in `AppStore/Screenshots/en-US/` appear in this order in the store.
+
+1. Desktop with the English (ABC) indicator
+2. Custom Images with five example input sources
+3. General with the Ukrainian indicator at the bottom center
+4. Appearance with the French indicator in the center and Swing selected
 
 ## Store listing · English (U.S.)
 
@@ -42,7 +49,7 @@ LanguageFlag is a menu bar utility. On launch, look for the flag in the menu bar
 
 Enable two input sources in macOS Keyboard settings, such as U.S. and Ukrainian. Switch between them using the macOS input menu. The flag should change and a temporary indicator should appear. Click the flag and open Preferences to change the appearance or select a custom image. Privacy Policy and Support are in Preferences → About.
 
-The app observes input source changes and checks modifier state for Caps Lock. It does not record typed text. Launch at login is optional.
+The Caps Lock indicator is off by default. To test it, enable “Show indicator on Caps Lock change” in Preferences → General and toggle Caps Lock. If Caps Lock switches input sources, hold the key to change the lock state. The app checks the macOS modifier state locally. It does not record typed text. Launch at login is optional.
 
 ## Checklist for future releases
 
