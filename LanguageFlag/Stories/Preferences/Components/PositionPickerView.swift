@@ -24,7 +24,7 @@ struct PositionPickerView: View {
                         layout: layout, scale: scale, size: preferences.windowSize,
                         position: preferences.displayPosition, direction: direction, distance: distance * scale,
                         style: preferences.animationStyle, duration: preferences.animationDuration,
-                        timeOnScreen: preferences.displayDuration, replay: replay, reduceMotion: reduceMotion
+                        timeOnScreen: preferences.indicatorHideDelay, replay: replay, reduceMotion: reduceMotion
                     )
                     .frame(width: frame.width * scale, height: frame.height * scale)
                     .opacity(preferences.opacity)

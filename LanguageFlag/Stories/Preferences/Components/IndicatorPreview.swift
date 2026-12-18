@@ -32,6 +32,7 @@ struct IndicatorPreview: NSViewRepresentable {
 
     final class PreviewHost: NSView {
         private var current: IndicatorPreview?
+        private weak var tile: NSHostingView<PreviewTile>?
         private var playback: Task<Void, Never>?
 
         func cancel() {
@@ -46,15 +47,23 @@ struct IndicatorPreview: NSViewRepresentable {
                 return
             }
             let requested = next.replay != previous.replay
-            let changed = next.style != previous.style || next.duration != previous.duration
-                || next.timeOnScreen != previous.timeOnScreen || next.layout.id != previous.layout.id
-            guard requested || changed || next.scale != previous.scale || next.size != previous.size
-                || next.position != previous.position || next.layout.image !== previous.layout.image
-                || next.reduceMotion != previous.reduceMotion else { return }
+            let effectChanged = next.style != previous.style || next.duration != previous.duration
+                || next.timeOnScreen != previous.timeOnScreen
+            let needsRebuild = next.scale != previous.scale || next.size != previous.size
+                || next.position != previous.position || next.reduceMotion != previous.reduceMotion
+            let layoutChanged = next.layout.id != previous.layout.id
+            guard requested || effectChanged || needsRebuild || layoutChanged
+                || next.layout.image !== previous.layout.image else { return }
+
+            // Keep the animated layer when the preview picker changes flags.
+            if next.style == .swing, playback != nil, !requested, !effectChanged, !needsRebuild, let tile {
+                tile.rootView = PreviewTile(preview: next)
+                return
+            }
 
             cancel()
             let target = install(next)
-            guard requested || (changed && !next.reduceMotion) else { return }
+            guard requested || ((effectChanged || layoutChanged) && !next.reduceMotion) else { return }
 
             playback = Task { @MainActor [weak self] in
                 do {
@@ -69,7 +78,9 @@ struct IndicatorPreview: NSViewRepresentable {
                     try await Task.sleep(nanoseconds: UInt64(max(0, next.timeOnScreen) * 1e9))
                     effect.animateOut(window: target, duration: next.duration, completion: nil)
                     try await Task.sleep(nanoseconds: UInt64((max(0, next.duration) + 0.25) * 1e9))
-                    self?.install(next)
+                    guard let self, let current = self.current else { return }
+                    self.install(current)
+                    self.playback = nil
                 } catch { return }
             }
         }
@@ -84,6 +95,7 @@ struct IndicatorPreview: NSViewRepresentable {
             let target = PreviewTarget(frame: frame)
             if #available(macOS 14.0, *) { target.clipsToBounds = false }
             let content = NSHostingView(rootView: PreviewTile(preview: preview))
+            tile = content
             content.frame = target.bounds
             content.wantsLayer = true
             target.addSubview(content)
