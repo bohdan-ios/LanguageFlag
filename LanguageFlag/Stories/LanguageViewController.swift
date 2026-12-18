@@ -15,9 +15,8 @@ class LanguageViewController: NSViewController {
 
     // MARK: - Variables
     private let layoutImageContainer = LayoutImageContainer.shared
-    private var markerCheck: AnyCancellable?
+    private var layoutName = ""
     private let preferences: UserPreferences
-    private let readCapsLock: () -> Bool?
     private var cancellables = Set<AnyCancellable>()
 
     // Size constraints that need to be updated
@@ -68,9 +67,8 @@ class LanguageViewController: NSViewController {
     }()
 
     // MARK: - Initialization
-    init(preferences: UserPreferences = .shared, readCapsLock: @escaping () -> Bool? = CapsLockManager.systemState) {
+    init(preferences: UserPreferences = .shared) {
         self.preferences = preferences
-        self.readCapsLock = readCapsLock
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -114,9 +112,10 @@ extension LanguageViewController {
     }
     
     @objc
-    private func capsLockChanged(notification: NSNotification) {
-        guard preferences.showCapsLockIndicator, let enabled = notification.object as? Bool else { return }
-        showCurrentLayout(capsLock: enabled)
+    private func capsLockMarkerChanged(notification: NSNotification) {
+        guard let enabled = notification.object as? Bool else { return }
+        let label = flagImageView.image == nil ? bigLabel : languageNameLabel
+        label.stringValue = enabled && preferences.showCapsLockIndicator ? "⇪ " + layoutName : layoutName
     }
 }
 
@@ -198,8 +197,8 @@ extension LanguageViewController {
                                                object: nil)
 
         NotificationCenter.default.addObserver(self,
-                                               selector: #selector(capsLockChanged),
-                                               name: .capsLockChanged,
+                                               selector: #selector(capsLockMarkerChanged),
+                                               name: .capsLockMarkerChanged,
                                                object: nil)
     }
 
@@ -247,29 +246,14 @@ extension LanguageViewController {
                                  keyboardLayoutID: String,
                                  isCapsLockEnabled: Bool,
                                  iconRef: IconRef?) {
-        markerCheck = nil
-        let showMarker = isCapsLockEnabled && preferences.showCapsLockIndicator && readCapsLock() == true
+        layoutName = keyboardLayout
+        let showMarker = isCapsLockEnabled && preferences.showCapsLockIndicator
         let languageText = showMarker ? "⇪ " + keyboardLayout : keyboardLayout
         if let image = layoutImageContainer.getImage(forID: keyboardLayoutID, name: keyboardLayout) {
             set(bigLabelText: "", flagImage: image, languageLabelText: languageText)
         } else {
             tryToSetImage(with: iconRef, languageText: languageText)
         }
-
-        // A release can be missed while another app has focus. Only recheck
-        // while ⇪ is visible, and clear it without replaying the animation.
-        guard showMarker else { return }
-        let label = flagImageView.image == nil ? bigLabel : languageNameLabel
-        markerCheck = Timer.publish(every: 0.1, on: .main, in: .common)
-            .autoconnect()
-            .sink { [weak self] _ in
-                guard let self else { return }
-                if self.view.window?.isVisible != true || !self.preferences.showCapsLockIndicator
-                    || self.readCapsLock() != true {
-                    label.stringValue = keyboardLayout
-                    self.markerCheck = nil
-                }
-            }
     }
 
     private func tryToSetImage(with iconRef: IconRef?,

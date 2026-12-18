@@ -11,5 +11,6 @@ import Foundation
 extension Notification.Name {
 
     static let keyboardLayoutChanged = Notification.Name("keyboardLayoutChanged")
+    static let capsLockMarkerChanged = Notification.Name("capsLockMarkerChanged")
     static let capsLockChanged = Notification.Name("capsLockChanged")
 }

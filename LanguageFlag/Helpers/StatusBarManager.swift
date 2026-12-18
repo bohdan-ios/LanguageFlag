@@ -20,7 +20,6 @@ final class StatusBarManager {
     private let layoutImageContainer: LayoutImageContainer
     private let menuBuilder: StatusBarMenuBuilder
     private let menuDelegate = MenuDelegate()
-    private var previousModel: KeyboardLayoutNotification?
     private let soundManager: SoundManager
     private lazy var preferencesWindowController: PreferencesWindowController = {
         PreferencesWindowController(soundManager: soundManager)
@@ -114,13 +113,6 @@ private extension StatusBarManager {
             name: .keyboardLayoutChanged,
             object: nil
         )
-
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(capsLockChanged),
-            name: .capsLockChanged,
-            object: nil
-        )
     }
 }
 
@@ -132,27 +124,10 @@ private extension StatusBarManager {
     func keyboardLayoutChanged(notification: NSNotification) {
         guard let model = notification.object as? KeyboardLayoutNotification else { return }
 
-        previousModel = model
         updateStatusBarIcon(for: model)
         #if FEATURE_ANALYTICS
         analytics.startTracking(layout: model.keyboardLayout)
         #endif
-    }
-
-    @objc
-    func capsLockChanged(notification: NSNotification) {
-        guard
-            let newCapsLockState = notification.object as? Bool,
-            let previousModel
-        else {
-            return
-        }
-
-        let newModel = KeyboardLayoutNotification(keyboardLayout: previousModel.keyboardLayout,
-                                                  keyboardLayoutID: previousModel.keyboardLayoutID,
-                                                  isCapsLockEnabled: newCapsLockState,
-                                                  iconRef: previousModel.iconRef)
-        updateStatusBarIcon(for: newModel)
     }
 }
 
