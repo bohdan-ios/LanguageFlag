@@ -13,6 +13,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Variables
     private var statusBarManager: StatusBarManager?
+    private var welcomeWindow: OnboardingWindowController?
     private var dockIconManager: DockIconManager?
     private let screenManager: ScreenManager
     private let notificationManager: NotificationManager
@@ -34,6 +35,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         statusBarManager = StatusBarManager(soundManager: soundManager)
         dockIconManager = DockIconManager()
 
+        showWelcomeIfNeeded()
+
         // Disable window restoration for menu bar app
         UserDefaults.standard.set(false, forKey: "NSQuitAlwaysKeepsWindows")
 
@@ -42,6 +45,24 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         LayoutMappingGenerator.printMapping()
         #endif
+    }
+
+    private func showWelcomeIfNeeded() {
+        guard
+            ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
+            let bundleID = Bundle.main.bundleIdentifier
+        else { return }
+        let defaults = UserDefaults.standard
+        let stored = defaults.persistentDomain(forName: bundleID) ?? [:]
+        guard OnboardingState.shouldShow(in: stored) else { return }
+
+        let controller = OnboardingWindowController { [weak self] in
+            self?.statusBarManager?.openPreferences()
+        }
+        welcomeWindow = controller
+        controller.onClose = { [weak self] in self?.welcomeWindow = nil }
+        controller.present()
+        defaults.set(true, forKey: OnboardingState.welcomeKey)
     }
 
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
