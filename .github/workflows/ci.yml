@@ -18,8 +18,9 @@ jobs:
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode.app
 
-      - name: Build
+      - name: Build default app
         run: |
+          set -o pipefail
           xcodebuild \
             -project LanguageFlag.xcodeproj \
             -scheme LanguageFlag \
@@ -27,4 +28,8 @@ jobs:
             build \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
-            | xcpretty || cat
+            CODE_SIGNING_ALLOWED=NO \
+            | xcpretty
+
+      - name: Check both release builds and sign a test update
+        run: python3 Distribution/package.py --test

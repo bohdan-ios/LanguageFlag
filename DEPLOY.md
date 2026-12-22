@@ -1,84 +1,44 @@
-# Version Update & Deploy
+# Shipping LanguageFlag
 
-## 1. Update Version Numbers
+## Distribution channels
 
-Three places need the new version (e.g. `1.3`):
+| Install | Update path |
+| --- | --- |
+| Website or GitHub `LanguageFlag.zip` | Sparkle reads the signed [stable feed](https://github.com/bohdan-ios/LanguageFlag/releases/latest/download/appcast.xml). Each entry points to a particular release's ZIP. |
+| Homebrew `LanguageFlag-<version>.zip` | `brew upgrade --cask languageflag` |
+| Mac App Store | The standard Xcode archive and App Store Connect. See [APP_STORE.md](APP_STORE.md). |
 
-### Info.plist
-<!-- path: LanguageFlag/Supporting files/Info.plist -->
-```xml
-<key>CFBundleShortVersionString</key>
-<string>1.3</string>
-<key>CFBundleVersion</key>
-<string>1</string>
-```
-> Bump `CFBundleVersion` (build number) if shipping multiple builds of the same marketing version.
+Only the direct package defines `DIRECT_DISTRIBUTION`. Its generated Info.plist and sandbox exceptions, Sparkle framework, XPC services and license are isolated from the other builds. A stock Xcode build has no updater. Users of direct downloads through 1.6 must install the first Sparkle-enabled version manually.
 
-### project.pbxproj (Xcode)
-Easiest via **Xcode → Target → General → Identity → Version**, which updates both Debug and Release configs automatically.
+## Test the packages
 
-Alternatively, ensure `MARKETING_VERSION` matches in the `.pbxproj` for both configurations.
+On a Mac with Xcode selected, from the repository root run
 
----
-
-## 2. Commit & Push
-
-```bash
-git add -A
-git commit -m "Bump version to 1.3"
-git push origin main
+```sh
+python3 Distribution/package.py --test
 ```
 
----
+This is the same check used by CI. It archives the Release scheme twice, checks signing and channel isolation, then signs a temporary feed and ZIP with an ephemeral key. Verification must fail after modifying each file. The temporary directory is removed on exit. No Developer ID, Keychain key, notarization or upload is needed.
 
-## 3. Create a Git Tag to Trigger Release
+## Prepare a stable release
 
-The CI workflow (`.github/workflows/release.yml`) triggers on tags matching `v*`:
+1. Increase both `CFBundleShortVersionString` and the integer `CFBundleVersion` in `LanguageFlag/Supporting files/Info.plist`. Keep the target's marketing version in sync. Sparkle compares build numbers across versions. The first release after 1.6 (9) needs a build number greater than 9.
+2. Commit and push the release commit, then check GitHub Actions. Use a Mac with Xcode, the team's Developer ID Application identity and private key, a stored notarytool Keychain profile, and GitHub CLI write access to `bohdan-ios/LanguageFlag`.
+3. Run the following with your local identity and profile names.
 
-```bash
-git tag v1.3
-git push origin v1.3
+```sh
+security find-identity -v -p codesigning
+export DEVELOPER_ID='Developer ID Application: Your Name (28VBPU4C4V)'
+export NOTARY_PROFILE='your-notarytool-profile'
+python3 Distribution/package.py --draft
 ```
 
-This kicks off the release workflow which:
+The script builds a clean copy of HEAD. On the first release, Sparkle creates or reuses a signing key in the login Keychain under account `com.localmaster.languageflag`. Allow the Keychain prompt. Keep an encrypted backup of the key using [Sparkle's key management instructions](https://sparkle-project.org/documentation/). Do not commit or upload private keys. Later builds verify the previous feed before using this key. If verification fails, restore the original key.
 
-1. **Archives** the app with `xcodebuild archive` (Release config, ad-hoc signed)
-2. **Zips** the `.app` into `LanguageFlag-1.3.zip` and `LanguageFlag.zip`
-3. **Creates a GitHub Release** with auto-generated notes and both zip files attached
-4. **Updates the Homebrew tap** (`bohdan-ios/homebrew-languageflag`) with the new version and SHA256
+The packager signs nested code, notarizes and staples both applications, then signs the **final** direct ZIP and appcast. It uploads all three files together as a GitHub draft. A bare tag push no longer publishes binaries.
 
----
+4. Inspect the draft and its release notes. Confirm that both applications launch from Applications on a test Mac. Check the direct menu for **Check for Updates…** and General preferences for **Updates**. Homebrew and App Store builds must omit both. Keep only a single copy installed per test account.
+5. Publish the draft as the latest stable GitHub release. Leave all three assets unchanged once published. On a Mac with the previous Sparkle-enabled build, use **Check for Updates…** and confirm the new version installs and relaunches. The first release with Sparkle can only check that it is up to date.
+6. Check the Release workflow. It validates the published packages and updates `bohdan-ios/homebrew-languageflag` if `TAP_GITHUB_TOKEN` has write access to that tap. If no token is set, use the version and SHA-256 printed by the job to update the cask manually.
 
-## 4. Monitor & Manage Release CI
-
-```bash
-# List recent release workflow runs
-gh run list --workflow=release.yml -L 5
-
-# Watch a run in real-time
-gh run watch
-
-# View logs of a failed run
-gh run view <RUN_ID> --log-failed
-
-# Re-run a failed release
-gh run rerun <RUN_ID>
-```
-
-### Re-trigger a release (delete & recreate tag)
-
-```bash
-git tag -d v1.3
-git push origin :refs/tags/v1.3
-git tag v1.3
-git push origin main --force
-git push origin v1.3
-```
-
----
-
-## 5. Verify
-
-- Check [GitHub Releases](https://github.com/bohdan-ios/LanguageFlag/releases) for the new release
-- Verify Homebrew: `brew update && brew info languageflag`
-- Test install: `brew install --cask bohdan-ios/languageflag/languageflag`
+Do not promote a release without a signed `appcast.xml` to latest. The public feed follows GitHub's latest stable release. To correct a shipped update, publish a higher version and build number.

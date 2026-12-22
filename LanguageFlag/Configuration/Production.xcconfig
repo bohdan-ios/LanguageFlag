@@ -1,3 +1,7 @@
 // Production Configuration - Controlled feature rollout
 
 SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited)
+
+// The direct-download packager overrides these for the app target only.
+LF_INFO_PLIST = LanguageFlag/Supporting files/Info.plist
+LF_ENTITLEMENTS = LanguageFlag/LanguageFlag.entitlements

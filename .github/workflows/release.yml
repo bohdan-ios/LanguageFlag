@@ -1,73 +1,59 @@
 name: Release
 
+# The maintainer signs and notarizes both packages locally before publishing the draft.
 on:
-  push:
-    tags:
-      - 'v*'
+  release:
+    types: [published]
+
+permissions:
+  contents: read
 
 jobs:
-  release:
-    name: Build & Release
+  tap:
+    name: Update Homebrew tap
+    if: ${{ !github.event.release.prerelease }}
     runs-on: macos-15
-    permissions:
-      contents: write
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode.app
-
-      - name: Build
-        run: |
-          xcodebuild build \
-            -project LanguageFlag.xcodeproj \
-            -scheme LanguageFlag \
-            -configuration Release \
-            CONFIGURATION_BUILD_DIR=$(pwd)/build/app \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO
-
-      - name: Sign (ad-hoc)
-        run: codesign --force --deep --sign - build/app/LanguageFlag.app
-
-      - name: Prepare
-        run: mv build/app/LanguageFlag.app build/LanguageFlag.app
-
-      - name: Zip
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          ditto -c -k --keepParent build/LanguageFlag.app "build/LanguageFlag-${VERSION}.zip"
-          ditto -c -k --keepParent build/LanguageFlag.app "build/LanguageFlag.zip"
-          echo "ZIP_PATH=build/LanguageFlag-${VERSION}.zip" >> "$GITHUB_ENV"
-
-      - name: Create Release
-        run: |
-          gh release create "$GITHUB_REF_NAME" \
-            "$ZIP_PATH" \
-            "build/LanguageFlag.zip" \
-            --title "LanguageFlag $GITHUB_REF_NAME" \
-            --generate-notes
+      - name: Verify published packages
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Update Homebrew tap
+          TAG: ${{ github.event.release.tag_name }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          SHA256=$(shasum -a 256 "$ZIP_PATH" | awk '{print $1}')
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+){0,2}$ ]]
+          [[ "$TAG" == "$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName)" ]]
+          VERSION="${TAG#v}"
+          ZIP="LanguageFlag-$VERSION.zip"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$ZIP" -p LanguageFlag.zip -p appcast.xml
+          test -s appcast.xml
+          for package in "$ZIP" LanguageFlag.zip; do
+            ditto -x -k "$package" "$package.unpack"
+            app="$package.unpack/LanguageFlag.app"
+            codesign --verify --deep --strict -R 'anchor apple generic and certificate leaf[subject.OU] = "28VBPU4C4V" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' "$app"
+            xcrun stapler validate "$app"
+            [[ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" == "$VERSION" ]]
+          done
+          test ! -e "$ZIP.unpack/LanguageFlag.app/Contents/Frameworks/Sparkle.framework"
+          test -d LanguageFlag.zip.unpack/LanguageFlag.app/Contents/Frameworks/Sparkle.framework
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "SHA256=$(shasum -a 256 "$ZIP" | awk '{print $1}')" >> "$GITHUB_ENV"
 
-          git clone https://x-access-token:${TAP_GITHUB_TOKEN}@github.com/bohdan-ios/homebrew-languageflag.git tap
+      - name: Update cask
+        env:
+          GH_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::warning::Configure TAP_GITHUB_TOKEN or update the cask manually to $VERSION with SHA256 $SHA256"
+            exit 0
+          fi
+          git -c 'credential.helper=!gh auth git-credential' clone https://github.com/bohdan-ios/homebrew-languageflag.git tap
           cd tap
-
           sed -i '' "s/version \".*\"/version \"${VERSION}\"/" Casks/languageflag.rb
           sed -i '' "s/sha256 \".*\"/sha256 \"${SHA256}\"/" Casks/languageflag.rb
-
+          git diff --quiet && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add Casks/languageflag.rb
           git commit -m "Update languageflag to ${VERSION}"
-          git push
-        env:
-          TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+          git -c 'credential.helper=!gh auth git-credential' push

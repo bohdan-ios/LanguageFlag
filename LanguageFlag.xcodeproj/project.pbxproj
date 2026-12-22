@@ -492,14 +492,14 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
-				CODE_SIGN_ENTITLEMENTS = LanguageFlag/LanguageFlag.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "$(LF_ENTITLEMENTS)";
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 28VBPU4C4V;
 				ENABLE_HARDENED_RUNTIME = YES;
-				INFOPLIST_FILE = "LanguageFlag/Supporting files/Info.plist";
+				INFOPLIST_FILE = "$(LF_INFO_PLIST)";
 				INFOPLIST_KEY_CFBundleDisplayName = "Language Flag";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				LD_RUNPATH_SEARCH_PATHS = (
