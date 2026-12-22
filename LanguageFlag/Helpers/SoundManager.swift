@@ -39,7 +39,7 @@ private extension SoundManager {
 
     @objc
     func handleLayoutChange() {
-        guard preferences.playSoundOnSwitch else { return }
+        guard preferences.playSoundOnSwitch, !preferences.indicatorPause.isActive() else { return }
 
         play(preferences.selectedSoundEffect)
     }

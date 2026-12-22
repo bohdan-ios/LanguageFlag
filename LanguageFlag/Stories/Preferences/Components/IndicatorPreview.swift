@@ -92,7 +92,14 @@ struct IndicatorPreview: NSViewRepresentable {
                     try Task.checkCancellation()
                     target.layoutSubtreeIfNeeded()
                     self?.lastStartedReplay = next.replay
-                    let effect = WindowAnimationFactory.animation(for: next.style)
+                    let start = ProcessInfo.processInfo.systemUptime
+                    let entrance = IndicatorEntrance(
+                        style: next.style,
+                        duration: next.duration,
+                        at: start,
+                        reduceMotion: next.reduceMotion
+                    )
+                    let effect = WindowAnimationFactory.animation(for: entrance.style)
                     if let slide = effect as? SlideAnimation {
                         slide.forcedDirection = next.direction
                         // Edge padding scales down to about 10 pt. Give Slide
@@ -101,11 +108,9 @@ struct IndicatorPreview: NSViewRepresentable {
                             ? target.bounds.width : target.bounds.height
                         slide.forcedMaxDistance = max(next.distance, span / 2)
                     }
-                    let start = ProcessInfo.processInfo.systemUptime
-                    let entrance = IndicatorEntrance(style: next.style, duration: next.duration, at: start)
                     self?.entrance = entrance
                     self?.hideAt = start + entrance.hideDelay(at: start, displayDuration: next.timeOnScreen)
-                    effect.animateIn(window: target, duration: next.duration, completion: nil)
+                    effect.animateIn(window: target, duration: entrance.duration, completion: nil)
                     // A flag update can extend the deadline without replacing the layer.
                     while let deadline = self?.hideAt {
                         let remaining = deadline - ProcessInfo.processInfo.systemUptime
@@ -114,8 +119,8 @@ struct IndicatorPreview: NSViewRepresentable {
                     }
                     try Task.checkCancellation()
                     self?.entrance = nil
-                    effect.animateOut(window: target, duration: next.duration, completion: nil)
-                    try await Task.sleep(nanoseconds: UInt64((max(0, next.duration) + 0.25) * 1e9))
+                    effect.animateOut(window: target, duration: entrance.duration, completion: nil)
+                    try await Task.sleep(nanoseconds: UInt64((max(0, entrance.duration) + 0.25) * 1e9))
                     guard !Task.isCancelled, let self, let current = self.current else { return }
                     self.install(current)
                     self.playback = nil

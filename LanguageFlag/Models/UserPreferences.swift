@@ -116,10 +116,26 @@ enum AnimationStyle: String, Codable, CaseIterable {
     }
 }
 
+/// Session-only. Check the deadline on demand so pausing adds no background timer.
+struct IndicatorPause {
+
+    private var until: Date?
+
+    func isActive(at now: Date = Date()) -> Bool {
+        guard let until else { return false }
+        return now < until
+    }
+
+    mutating func toggle(at now: Date = Date()) {
+        until = isActive(at: now) ? nil : now.addingTimeInterval(3600)
+    }
+}
+
 final class UserPreferences: ObservableObject {
 
     static let shared = UserPreferences()
 
+    @Published var indicatorPause = IndicatorPause()
     private let defaults: UserDefaults
 
     // MARK: - Keys

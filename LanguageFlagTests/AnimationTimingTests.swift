@@ -84,6 +84,17 @@ struct AnimationTimingTests {
         }
     }
 
+    @Test("Reduce Motion uses a brief fade for every effect", arguments: AnimationStyle.allCases)
+    func reducedMotion(style: AnimationStyle) {
+        let reduced = IndicatorEntrance(style: style, duration: 0.95, at: 10, reduceMotion: true)
+        #expect(reduced.style == .fade)
+        #expect(reduced.duration == 0.12)
+        #expect(reduced.hideDelay(at: 10, displayDuration: 0.5) == 0.5)
+        let normal = IndicatorEntrance(style: style, duration: 0.95, at: 10, reduceMotion: false)
+        #expect(normal.style == style)
+        #expect(normal.duration == 0.95)
+    }
+
     @Test("Short dwell lets the entrance finish and renews only the configured time on changes")
     func shortDisplayTime() {
         let entrance = IndicatorEntrance(style: .swing, duration: 1, at: 10)

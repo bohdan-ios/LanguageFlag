@@ -1,11 +1,14 @@
 import SwiftUI
 
 struct AppearancePreferencesPane: View {
+
     @ObservedObject var preferences: UserPreferences
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         PreferenceSection(title: "Animation") {
-            PreferenceRow(title: "Effect") {
+            let motionHint = reduceMotion ? "Reduce Motion is on. The indicator uses a short fade." : nil
+            PreferenceRow(title: "Effect", detail: motionHint) {
                 Picker("Effect", selection: $preferences.animationStyle) {
                     effects("Basic", [.fade, .slide, .scale, .blur])
                     effects("Motion", [.flip, .bounce, .rotate, .swing, .elastic])

@@ -15,6 +15,7 @@ final class LanguageWindowController: NSWindowController {
     var screenRect: NSRect?
 
     private var hideTask: Task<Void, Never>?
+    private var hideAt: TimeInterval = 0
     private var entrance: IndicatorEntrance?
 
     private let preferences = UserPreferences.shared
@@ -65,21 +66,36 @@ private extension LanguageWindowController {
     }
 
     func presentIndicator(restart: Bool) {
-        guard let window, let screenRect else { return }
-        hideTask?.cancel()
+        guard !preferences.indicatorPause.isActive(), let window, let screenRect else { return }
         let now = ProcessInfo.processInfo.systemUptime
         // LanguageViewController updates the flag and label on every change.
         // Only an actual entrance should advance the animation deadline.
         if let entrance, !entrance.shouldRestart(at: now, enabled: restart) {
-            scheduleHide(for: entrance, at: now)
+            // A burst of switches only extends the existing task's deadline.
+            // Reschedule if the user shortened Time on screen while the flag was visible.
+            let deadline = now + entrance.hideDelay(at: now, displayDuration: preferences.displayDuration)
+            if deadline < hideAt {
+                scheduleHide(for: entrance, deadline: deadline)
+            } else {
+                hideAt = deadline
+            }
             return
         }
-        let effect = IndicatorEntrance(style: preferences.animationStyle,
-                                       duration: preferences.animationDuration, at: now)
+        let effect = IndicatorEntrance(
+            style: preferences.animationStyle,
+            duration: preferences.animationDuration,
+            at: now,
+            reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        )
         entrance = effect
-        animationCoordinator.animateIn(window: window, style: effect.style,
-                                       duration: effect.duration, screenRect: screenRect)
-        scheduleHide(for: effect, at: now)
+        animationCoordinator.animateIn(
+            window: window,
+            style: effect.style,
+            duration: effect.duration,
+            screenRect: screenRect
+        )
+        let delay = effect.hideDelay(at: now, displayDuration: preferences.displayDuration)
+        scheduleHide(for: effect, deadline: now + delay)
     }
 }
 
@@ -124,6 +140,18 @@ private extension LanguageWindowController {
     }
 
     func observePreferencesChanges() {
+        preferences.$indicatorPause
+            .dropFirst()
+            .filter { $0.isActive() }
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.hideTask?.cancel()
+                self.hideTask = nil
+                self.entrance = nil
+                self.window?.orderOut(nil)
+            }
+            .store(in: &cancellables)
+
         preferences.$opacity
             .dropFirst()
             .receive(on: DispatchQueue.main)
@@ -151,6 +179,12 @@ private extension LanguageWindowController {
             size: preferences.windowSize
         )
 
+        guard window.frame != newRect else { return }
+        guard window.isVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            window.setFrame(newRect, display: false, animate: false)
+            return
+        }
+
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.3
             context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
@@ -159,16 +193,29 @@ private extension LanguageWindowController {
         }
     }
 
-    func scheduleHide(for effect: IndicatorEntrance, at now: TimeInterval) {
-        let delay = effect.hideDelay(at: now, displayDuration: preferences.displayDuration)
-        hideTask = Task { [weak self] in
+    func scheduleHide(for effect: IndicatorEntrance, deadline: TimeInterval) {
+        hideTask?.cancel()
+        hideAt = deadline
+        hideTask = Task { @MainActor [weak self] in
             do {
-                try await Task.sleep(nanoseconds: UInt64(delay * 1e9))
-                guard !Task.isCancelled, let self, let window = self.window,
-                      let screenRect = self.screenRect else { return }
+                while let deadline = self?.hideAt {
+                    let remaining = deadline - ProcessInfo.processInfo.systemUptime
+                    guard remaining > 0 else { break }
+                    try await Task.sleep(nanoseconds: UInt64(remaining * 1e9))
+                }
+                guard
+                    !Task.isCancelled,
+                    let self,
+                    let window = self.window,
+                    let screenRect = self.screenRect
+                else { return }
                 self.entrance = nil
-                self.animationCoordinator.animateOut(window: window, style: effect.style,
-                                                     duration: effect.duration, screenRect: screenRect)
+                self.animationCoordinator.animateOut(
+                    window: window,
+                    style: effect.style,
+                    duration: effect.duration,
+                    screenRect: screenRect
+                )
 
                 // Some effects only lower opacity. Remove the transparent window
                 // unless a subsequent event has already cancelled this task.
@@ -181,14 +228,15 @@ private extension LanguageWindowController {
 
 /// Keep the entrance and exit paired even if preferences change while visible.
 struct IndicatorEntrance {
+
     let style: AnimationStyle
     let duration: TimeInterval
     private let endsAt: TimeInterval
 
-    init(style: AnimationStyle, duration: TimeInterval, at now: TimeInterval) {
-        self.style = style
-        self.duration = duration
-        endsAt = now + duration
+    init(style: AnimationStyle, duration: TimeInterval, at now: TimeInterval, reduceMotion: Bool = false) {
+        self.style = reduceMotion ? .fade : style
+        self.duration = reduceMotion ? min(duration, 0.12) : duration
+        endsAt = now + self.duration
     }
 
     func shouldRestart(at now: TimeInterval, enabled: Bool) -> Bool {

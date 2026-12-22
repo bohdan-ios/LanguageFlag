@@ -1,25 +1,14 @@
 import Cocoa
-import LaunchAtLogin
 import Carbon
 import Combine
 
-// MARK: - MenuDelegate helper
-private final class MenuDelegate: NSObject, NSMenuDelegate {
-
-    var onWillOpen: (() -> Void)?
-
-    func menuWillOpen(_ menu: NSMenu) {
-        onWillOpen?()
-    }
-}
-
-final class StatusBarManager {
+final class StatusBarManager: NSObject, NSMenuDelegate {
 
     // MARK: - Properties
     private let statusItem: NSStatusItem
     private let layoutImageContainer: LayoutImageContainer
     private let menuBuilder: StatusBarMenuBuilder
-    private let menuDelegate = MenuDelegate()
+    private lazy var defaultIcon = createDefaultIcon(size: NSSize(width: 24, height: 24))
     private let soundManager: SoundManager
     private lazy var preferencesWindowController: PreferencesWindowController = {
         PreferencesWindowController(soundManager: soundManager)
@@ -41,6 +30,7 @@ final class StatusBarManager {
         self.menuBuilder = menuBuilder
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
+        super.init()
         setupStatusBar()
         addObservers()
         observePreferencesChanges()
@@ -61,18 +51,9 @@ private extension StatusBarManager {
 
     /// Configures the status bar and initial menu.
     func setupStatusBar() {
-        let menu = menuBuilder.buildMenu(
-            launchAtLoginAction: #selector(toggleLaunchAtLogin),
-            preferencesAction: #selector(openPreferences),
-            exitAction: #selector(exitApplication),
-            target: self
-        )
-        menu.delegate = menuDelegate
+        let menu = NSMenu()
+        menu.delegate = self
         statusItem.menu = menu
-
-        menuDelegate.onWillOpen = { [weak self] in
-            self?.rebuildMenuContents()
-        }
 
         let currentSource = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
         let initialModel = KeyboardLayoutNotification(keyboardLayout: currentSource.name,
@@ -80,29 +61,6 @@ private extension StatusBarManager {
                                                       isCapsLockEnabled: false,
                                                       iconRef: currentSource.iconRef)
         updateStatusBarIcon(for: initialModel)
-    }
-
-    /// Rebuilds the menu contents in-place (called lazily when menu opens).
-    func rebuildMenuContents() {
-        guard let menu = statusItem.menu else { return }
-
-        let fresh = menuBuilder.buildMenu(
-            launchAtLoginAction: #selector(toggleLaunchAtLogin),
-            preferencesAction: #selector(openPreferences),
-            exitAction: #selector(exitApplication),
-            target: self
-        )
-
-        menu.removeAllItems()
-
-        // Snapshot items before mutating fresh, then transfer ownership one-by-one
-        let items = fresh.items
-        for item in items {
-            fresh.removeItem(item)
-            menu.addItem(item)
-        }
-
-        menu.delegate = menuDelegate
     }
 
     /// Subscribes to relevant notifications.
@@ -134,11 +92,26 @@ private extension StatusBarManager {
 // MARK: - Menu Actions
 extension StatusBarManager {
 
-    /// Toggles the Launch at Login state.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        let current = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
+        let layouts = TISInputSource.selectableKeyboards().map { source in
+            let id = source.id
+            let name = source.name
+            let image = layoutImageContainer.icon(forID: id, name: name, height: 18)
+            return StatusBarMenuBuilder.Layout(id: id, name: name, image: image)
+        }
+        menuBuilder.update(
+            menu,
+            target: self,
+            layouts: layouts,
+            currentID: current.id,
+            paused: preferences.indicatorPause.isActive()
+        )
+    }
+
     @objc
-    func toggleLaunchAtLogin(_ sender: NSMenuItem?) {
-        LaunchAtLogin.isEnabled.toggle()
-        sender?.state = LaunchAtLogin.isEnabled ? .on : .off
+    func togglePause(_ sender: NSMenuItem) {
+        preferences.indicatorPause.toggle()
     }
 
     /// Opens the preferences window.
@@ -160,12 +133,11 @@ extension StatusBarManager {
     /// Switches to a specific layout.
     @objc
     func switchToLayout(_ sender: NSMenuItem) {
-        guard let layoutName = sender.representedObject as? String else { return }
-
-        let inputSources = TISCreateInputSourceList(nil, false).takeRetainedValue() as? [TISInputSource] ?? []
-        if let source = inputSources.first(where: { $0.name == layoutName }) {
-            TISSelectInputSource(source)
-        }
+        guard
+            let id = sender.representedObject as? String,
+            let source = TISInputSource.selectableKeyboards().first(where: { $0.id == id })
+        else { return }
+        TISSelectInputSource(source)
     }
 
     #if FEATURE_GROUPS
@@ -176,11 +148,14 @@ extension StatusBarManager {
 
         LayoutGroupManager.shared.activeGroup = group
 
-        if let firstLayout = group.layouts.first {
-            let inputSources = TISCreateInputSourceList(nil, false).takeRetainedValue() as? [TISInputSource] ?? []
-            if let source = inputSources.first(where: { $0.name == firstLayout }) {
-                TISSelectInputSource(source)
-            }
+        guard let first = group.layouts.first else { return }
+        let sources = TISInputSource.selectableKeyboards()
+        // Older groups store names. Never guess when two keyboards have the same label.
+        if let source = sources.first(where: { $0.id == first }) {
+            TISSelectInputSource(source)
+        } else {
+            let matches = sources.filter { $0.name == first }
+            if matches.count == 1 { TISSelectInputSource(matches[0]) }
         }
     }
     #endif
@@ -189,47 +164,14 @@ extension StatusBarManager {
 // MARK: - Helper Methods
 private extension StatusBarManager {
 
-    /// Updates the status bar icon or title based on the keyboard layout.
-    func updateStatusBarIcon(for keyboardLayout: String?) {
-        let height: CGFloat = 24
-        let defaultSize = NSSize(width: height, height: height)
-
-        if let keyboardLayout = keyboardLayout {
-            let flagImage: NSImage?
-            if let baseImage = layoutImageContainer.getImage(for: keyboardLayout) {
-                let iconSize = statusBarIconSize(for: baseImage, height: height)
-                flagImage = layoutImageContainer.getFlagItem(for: keyboardLayout, size: iconSize)
-            } else {
-                flagImage = nil
-            }
-            statusItem.button?.image = flagImage ?? createDefaultIcon(size: defaultSize)
-            statusItem.button?.title = preferences.showInMenuBar ? " \(keyboardLayout)" : ""
-        } else {
-            statusItem.button?.image = createDefaultIcon(size: defaultSize)
-            statusItem.button?.title = ""
-        }
-    }
-
     func updateStatusBarIcon(for model: KeyboardLayoutNotification) {
-        let height: CGFloat = 24
-        let defaultSize = NSSize(width: height, height: height)
-
-        let flagImage: NSImage?
-        if let baseImage = layoutImageContainer.getImage(forID: model.keyboardLayoutID, name: model.keyboardLayout) {
-            let iconSize = statusBarIconSize(for: baseImage, height: height)
-            flagImage = layoutImageContainer.getFlagItem(forID: model.keyboardLayoutID, name: model.keyboardLayout, size: iconSize)
-        } else {
-            flagImage = nil
-        }
-
-        statusItem.button?.image = flagImage ?? createDefaultIcon(size: defaultSize)
-        statusItem.button?.title = preferences.showInMenuBar ? " \(model.keyboardLayout)" : ""
-    }
-
-    /// Returns an icon size that preserves the image's aspect ratio at the given menu bar height.
-    private func statusBarIconSize(for image: NSImage, height: CGFloat) -> NSSize {
-        let aspectRatio = image.size.height > 0 ? image.size.width / image.size.height : 1
-        return NSSize(width: (height * aspectRatio).rounded(), height: height)
+        let image = layoutImageContainer.icon(forID: model.keyboardLayoutID, name: model.keyboardLayout, height: 24)
+        guard let button = statusItem.button else { return }
+        let icon = image ?? defaultIcon
+        if button.image !== icon { button.image = icon }
+        let title = preferences.showInMenuBar ? " \(model.keyboardLayout)" : ""
+        if button.title != title { button.title = title }
+        button.setAccessibilityLabel("LanguageFlag, \(model.keyboardLayout)")
     }
 
     func createDefaultIcon(size: NSSize) -> NSImage {
