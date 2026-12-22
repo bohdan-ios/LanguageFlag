@@ -51,6 +51,14 @@ struct StatusBarMenuBuilderTests {
         #expect(menu.item(withTitle: "Launch at login") == nil)
         #expect(menu.item(withTitle: "Preferences...")?.keyEquivalent == ",")
         #expect(menu.item(withTitle: "Quit LanguageFlag")?.keyEquivalent == "q")
+        #if DIRECT_DISTRIBUTION
+        let updates = menu.items.filter { $0.title == "Check for Updates…" }
+        #expect(updates.count == 1)
+        #expect(updates.first?.target != nil)
+        #expect(updates.first?.action == NSSelectorFromString("checkForUpdates:"))
+        #else
+        #expect(menu.item(withTitle: "Check for Updates…") == nil)
+        #endif
     }
 
     @Test("The pause expires after one hour or can be cancelled early")

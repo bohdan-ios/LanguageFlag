@@ -55,6 +55,10 @@ struct GeneralPreferencesPane: View {
         }
         .onDisappear { previewTask?.cancel() }
 
+        #if DIRECT_DISTRIBUTION
+        UpdatePreferences()
+        #endif
+
         HStack {
             #if FEATURE_RECALCULATE_FRAMES
             Button("Recalculate Window Frames") {

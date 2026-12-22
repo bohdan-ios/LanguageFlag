@@ -36,6 +36,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         dockIconManager = DockIconManager()
 
         showWelcomeIfNeeded()
+        #if DIRECT_DISTRIBUTION
+        DirectUpdates.shared.start()
+        #endif
 
         // Disable window restoration for menu bar app
         UserDefaults.standard.set(false, forKey: "NSQuitAlwaysKeepsWindows")

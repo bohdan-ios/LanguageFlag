@@ -9,6 +9,7 @@ final class StatusBarMenuBuilder {
         let image: NSImage?
     }
 
+    @MainActor
     func update(_ menu: NSMenu, target: AnyObject, layouts: [Layout], currentID: String, paused: Bool) {
         menu.removeAllItems()
         let byName = Dictionary(grouping: layouts, by: \.name)
@@ -52,6 +53,9 @@ final class StatusBarMenuBuilder {
         let prefs = menu.addItem(withTitle: "Preferences...", action: #selector(StatusBarManager.openPreferences), keyEquivalent: ",")
         prefs.target = target
         prefs.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
+        #if DIRECT_DISTRIBUTION
+        DirectUpdates.shared.addMenuItem(to: menu)
+        #endif
         let quit = menu.addItem(withTitle: "Quit LanguageFlag", action: #selector(StatusBarManager.exitApplication), keyEquivalent: "q")
         quit.target = target
     }

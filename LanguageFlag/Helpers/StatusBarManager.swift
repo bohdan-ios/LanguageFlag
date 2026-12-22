@@ -92,6 +92,7 @@ private extension StatusBarManager {
 // MARK: - Menu Actions
 extension StatusBarManager {
 
+    @MainActor
     func menuNeedsUpdate(_ menu: NSMenu) {
         let current = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
         let layouts = TISInputSource.selectableKeyboards().map { source in
