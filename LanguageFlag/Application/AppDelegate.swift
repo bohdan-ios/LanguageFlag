@@ -54,7 +54,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         else { return }
         let defaults = UserDefaults.standard
         let stored = defaults.persistentDomain(forName: bundleID) ?? [:]
-        guard OnboardingState.shouldShow(in: stored) else { return }
+        guard OnboardingState.shouldShow(in: stored, arguments: CommandLine.arguments) else { return }
 
         let controller = OnboardingWindowController { [weak self] in
             self?.statusBarManager?.openPreferences()

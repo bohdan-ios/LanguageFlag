@@ -11,8 +11,9 @@ struct OnboardingState {
 
     /// The old app wrote its window restoration preference on every launch.
     /// Check the app's persistent domain only, before writing that key again.
-    static func shouldShow(in preferences: [String: Any]) -> Bool {
-        preferences[welcomeKey] == nil && preferences["NSQuitAlwaysKeepsWindows"] == nil
+    static func shouldShow(in preferences: [String: Any], arguments: [String] = []) -> Bool {
+        if arguments.contains("-showOnboarding") { return true }
+        return preferences[welcomeKey] == nil && preferences["NSQuitAlwaysKeepsWindows"] == nil
     }
 
     private(set) var sourceID: String

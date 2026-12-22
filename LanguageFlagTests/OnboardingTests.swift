@@ -8,6 +8,14 @@ final class OnboardingTests: XCTestCase {
         XCTAssertFalse(OnboardingState.shouldShow(in: ["NSQuitAlwaysKeepsWindows": false]))
     }
 
+    func testShowOnboardingOverridesFirstLaunchCheckForThisRunOnly() {
+        let stored = ["hasShownWelcome": true, "NSQuitAlwaysKeepsWindows": false]
+        let arguments = ["LanguageFlag", "-showOnboarding"]
+        XCTAssertTrue(OnboardingState.shouldShow(in: stored, arguments: arguments))
+        XCTAssertTrue(OnboardingState.shouldShow(in: ["NSQuitAlwaysKeepsWindows": false], arguments: arguments))
+        XCTAssertFalse(OnboardingState.shouldShow(in: stored, arguments: ["LanguageFlag"]))
+    }
+
     func testSingleLayoutCanBeAddedWithoutReportingASwitch() {
         var state = OnboardingState(sourceID: "us", name: "ABC", hasMultipleLayouts: false)
         XCTAssertEqual(state.step, .addLayout)
