@@ -16,6 +16,7 @@ class LanguageViewController: NSViewController {
     // MARK: - Variables
     private let layoutImageContainer = LayoutImageContainer.shared
     private var layoutName = ""
+    private lazy var fallbackImage = NSWorkspace.shared.icon(for: UTType.text)
     private let preferences: UserPreferences
     private var cancellables = Set<AnyCancellable>()
 
@@ -264,15 +265,14 @@ extension LanguageViewController {
         }
 
         // Try to get the keyboard icon from the system
-        let image = NSWorkspace.shared.icon(for: UTType.text)
-        set(bigLabelText: "", flagImage: image, languageLabelText: languageText)
+        set(bigLabelText: "", flagImage: fallbackImage, languageLabelText: languageText)
     }
     
     private func set(bigLabelText: String,
                      flagImage: NSImage?,
                      languageLabelText: String) {
-        bigLabel.stringValue = bigLabelText
-        flagImageView.image = flagImage
-        languageNameLabel.stringValue = languageLabelText
+        if bigLabel.stringValue != bigLabelText { bigLabel.stringValue = bigLabelText }
+        if flagImageView.image !== flagImage { flagImageView.image = flagImage }
+        if languageNameLabel.stringValue != languageLabelText { languageNameLabel.stringValue = languageLabelText }
     }
 }

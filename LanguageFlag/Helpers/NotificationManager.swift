@@ -9,6 +9,8 @@ class NotificationManager {
     // MARK: - Init
     init(capsLockManager: CapsLockManager) {
         self.capsLockManager = capsLockManager
+        // An initial repeat of the active layout is not a switch.
+        lastLayoutID = TISCopyCurrentKeyboardInputSource().takeRetainedValue().id
         setupObservers()
     }
 }

@@ -10,6 +10,13 @@ import Carbon
 
 extension TISInputSource {
 
+    static func selectableKeyboards() -> [TISInputSource] {
+        let sources = TISCreateInputSourceList(nil, false).takeRetainedValue() as? [TISInputSource] ?? []
+        return sources.filter {
+            $0.isSelectable && $0.category == (kTISCategoryKeyboardInputSource as String) && !$0.id.isEmpty
+        }
+    }
+
     private func getProperty(_ key: CFString) -> AnyObject? {
         guard let cfType = TISGetInputSourceProperty(self, key) else {
             return nil

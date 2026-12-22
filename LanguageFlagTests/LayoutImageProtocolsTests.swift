@@ -69,6 +69,24 @@ struct LayoutImageProtocolsTests {
             #expect(cache.storage.isEmpty)
         }
         
+        @Test("Missing artwork is cached until a custom flag changes")
+        @MainActor
+        func missingFlag() throws {
+            let provider = MockLayoutMappingProvider()
+            let container = LayoutImageContainer(mappingProvider: provider)
+            let asset = UUID().uuidString
+            let id = "test.layout." + asset
+            #expect(container.getImage(forID: id, name: "Test") == nil)
+            let source = NSImage(size: NSSize(width: 36, height: 72))
+            try #require(source.setName("Flags/" + asset))
+            provider.addMapping(layout: id, imageName: asset)
+            #expect(container.getImage(forID: id, name: "Test") == nil)
+            container.clearCachedImages()
+            let icon = try #require(container.icon(forID: id, name: "Test", height: 18))
+            #expect(icon.size == NSSize(width: 9, height: 18))
+            #expect(source.size == NSSize(width: 36, height: 72))
+        }
+
         @Test("Cache and retrieve image")
         func testCacheAndRetrieve() async throws {
             let cache = NSCacheImageCache()

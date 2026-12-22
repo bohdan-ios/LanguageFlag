@@ -17,6 +17,7 @@ final class LayoutImageContainer {
     private let mappingProvider: LayoutMappingProvider
     private let imageCache: ImageCaching
     private let imageRenderer: ImageRendering
+    private let missingSources = NSCache<NSString, NSNumber>()
 
     // MARK: - Initialization
     init(
@@ -39,16 +40,25 @@ final class LayoutImageContainer {
         // hit also avoids looking for a custom file on disk on every switch.
         let key = "source:" + (layoutID.isEmpty ? name : layoutID)
         if let image = imageCache.cachedImage(for: key) { return image }
+        // A keyboard without artwork is normal. Avoid repeated disk lookups
+        // from each display and menu until the user changes a custom flag.
+        let missingKey = "\(key):\(name)" as NSString
+        if missingSources.object(forKey: missingKey) != nil { return nil }
         let image = CustomLayoutImageStore.shared.image(forID: layoutID)
             ?? getImage(for: layoutID)
             ?? getImage(for: name)
-        if let image { imageCache.cache(image, for: key) }
+        if let image {
+            imageCache.cache(image, for: key)
+        } else {
+            missingSources.setObject(true, forKey: missingKey)
+        }
         return image
     }
 
     /// Clear both source and rendered images after saving or deleting a custom image.
     func clearCachedImages() {
         imageCache.clearAll()
+        missingSources.removeAllObjects()
     }
 
     func getImage(for keyboardLayout: String) -> NSImage? {
@@ -60,6 +70,8 @@ final class LayoutImageContainer {
             }
 
             return image
+        } catch LayoutImageError.layoutNotFound {
+            return nil
         } catch {
             os_log("Failed to get image for layout %@: %@",
                    log: .default,
@@ -69,6 +81,15 @@ final class LayoutImageContainer {
 
             return nil
         }
+    }
+
+    /// Fit flags and custom artwork without resizing the shared source image.
+    func icon(forID id: String, name: String, height: CGFloat) -> NSImage? {
+        guard let image = getImage(forID: id, name: name), image.size.width > 0, image.size.height > 0 else { return nil }
+        let scale = min(height / image.size.height, 1.6 * height / image.size.width)
+        let size = NSSize(width: max(1, (image.size.width * scale).rounded()),
+                          height: max(1, (image.size.height * scale).rounded()))
+        return getFlagItem(forID: id, name: name, size: size)
     }
 
     func getFlagItem(forID layoutID: String,
@@ -107,7 +128,7 @@ final class LayoutImageContainer {
                              size: NSSize,
                              isCapsLock: Bool,
                              imageCache: ImageCaching) -> NSImage? {
-        let cacheKey = createCacheKey(layout: layoutID, size: size, capsLock: isCapsLock)
+        let cacheKey = createCacheKey(layout: layoutID.isEmpty ? name : layoutID, size: size, capsLock: isCapsLock)
 
         if let cachedImage = imageCache.cachedImage(for: cacheKey) {
             return cachedImage
@@ -128,7 +149,7 @@ final class LayoutImageContainer {
                           name: String,
                           size: NSSize,
                           isCapsLock: Bool) async -> NSImage? {
-        let cacheKey = createCacheKey(layout: layoutID, size: size, capsLock: isCapsLock)
+        let cacheKey = createCacheKey(layout: layoutID.isEmpty ? name : layoutID, size: size, capsLock: isCapsLock)
 
         if let cachedImage = imageCache.cachedImage(for: cacheKey) {
             return cachedImage
